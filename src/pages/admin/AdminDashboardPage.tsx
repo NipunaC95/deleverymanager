@@ -15,6 +15,7 @@ import { apiFetch, ApiError } from '@/lib/api';
 import { Button } from '@/components/Button';
 import { GalleryStatusBadge } from '@/components/StatusBadge';
 import { Modal } from '@/components/Modal';
+import { NotificationBell } from '@/components/NotificationBell';
 import { WatermarkPreview } from '@/components/WatermarkPreview';
 import { useToast } from '@/components/Toast';
 import formStyles from '@/components/FormField.module.scss';
@@ -145,6 +146,7 @@ export function AdminDashboardPage() {
             <span className="eyebrow">Studio Admin</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <NotificationBell />
             {admin ? <span className="mono muted">{admin.email}</span> : null}
             <Button variant="ghost" size="sm" onClick={handleLogout}>
               <LogOut size={15} /> Sign Out
@@ -217,6 +219,11 @@ export function AdminDashboardPage() {
                   ) : (
                     <div className={styles.coverEmpty}>NO PROOFS UPLOADED</div>
                   )}
+                  {(gallery.flaggedCount ?? 0) > 0 ? (
+                    <span className={styles.flaggedBanner}>
+                      ! {gallery.flaggedCount} photo{gallery.flaggedCount === 1 ? '' : 's'} with requests
+                    </span>
+                  ) : null}
                 </Link>
 
                 <div className={styles.cardBody}>

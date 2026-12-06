@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
@@ -29,6 +29,7 @@ import { fileToDataUrl, processImageInWorker } from '@/lib/imageProcessor';
 import { Button } from '@/components/Button';
 import { GalleryStatusBadge, PhotoApprovalBadge } from '@/components/StatusBadge';
 import { Lightbox } from '@/components/Lightbox';
+import { NotificationBell } from '@/components/NotificationBell';
 import { WatermarkPreview } from '@/components/WatermarkPreview';
 import { useToast } from '@/components/Toast';
 import formStyles from '@/components/FormField.module.scss';
@@ -65,14 +66,28 @@ const NEXT_STATUS_ACTION: Partial<
 
 export function AdminGalleryDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const initialTab = (searchParams.get('tab') as TabKey | null) ?? 'proofs';
   const [gallery, setGallery] = useState<GalleryDTO | null>(null);
   const [photos, setPhotos] = useState<PhotoDTO[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<TabKey>('proofs');
+  const [activeTab, setActiveTab] = useState<TabKey>(
+    ['proofs', 'selections', 'edits', 'settings'].includes(initialTab)
+      ? initialTab
+      : 'proofs',
+  );
+  const [onlyFlaggedEdits, setOnlyFlaggedEdits] = useState(false);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab') as TabKey | null;
+    if (tabParam && ['proofs', 'selections', 'edits', 'settings'].includes(tabParam)) {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
 
   const [dragActive, setDragActive] = useState(false);
   const [queue, setQueue] = useState<UploadQueueItem[]>([]);
@@ -153,6 +168,31 @@ export function AdminGalleryDetailPage() {
   const reviewPhotos = useMemo(
     () => (selectedPhotos.length > 0 ? selectedPhotos : photos),
     [selectedPhotos, photos],
+  );
+
+  const getPhotoRequests = useCallback((photo: PhotoDTO) => {
+    const openAnnotations = [
+      ...photo.annotations.filter((a) => !a.resolved),
+      ...photo.versions.flatMap((v) => v.annotations.filter((a) => !a.resolved)),
+    ];
+    const hasOpenNote =
+      photo.isSelected &&
+      Boolean(photo.selectionNote?.trim()) &&
+      photo.approvalStatus !== 'APPROVED';
+    const isFlagged =
+      photo.approvalStatus === 'CHANGES_REQUESTED' ||
+      openAnnotations.length > 0 ||
+      hasOpenNote;
+    return { openAnnotations, hasOpenNote, isFlagged };
+  }, []);
+
+  const flaggedReviewPhotos = useMemo(
+    () => reviewPhotos.filter((p) => getPhotoRequests(p).isFlagged),
+    [reviewPhotos, getPhotoRequests],
+  );
+  const visibleReviewPhotos = useMemo(
+    () => (onlyFlaggedEdits ? flaggedReviewPhotos : reviewPhotos),
+    [onlyFlaggedEdits, flaggedReviewPhotos, reviewPhotos],
   );
 
   const handleStatusChange = async (nextStatus: GalleryStatus, forceStatus = false) => {
@@ -576,6 +616,7 @@ export function AdminGalleryDetailPage() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <NotificationBell />
             <Button
               size="sm"
               variant="secondary"
@@ -682,6 +723,7 @@ export function AdminGalleryDetailPage() {
             onClick={() => setActiveTab('edits')}
           >
             Edits & Versions ({reviewPhotos.length})
+            {flaggedReviewPhotos.length > 0 ? ` · ! ${flaggedReviewPhotos.length}` : ''}
           </button>
           <button
             type="button"
@@ -752,53 +794,64 @@ export function AdminGalleryDetailPage() {
             ) : null}
 
             <div className={styles.photoGrid}>
-              {photos.map((photo, idx) => (
-                <article key={photo.id} className={styles.photoCard}>
-                  <div
-                    className={styles.photoThumbWrap}
-                    onClick={() => {
-                      setLightboxMode('proofing');
-                      setLightboxIndex(idx);
-                    }}
-                  >
-                    <img
-                      src={photo.thumbUrl}
-                      alt={photo.originalFilename}
-                      className={styles.photoThumb}
-                      loading="lazy"
-                    />
-                    {photo.isSelected ? (
-                      <span className={styles.selectedPill}>Selected</span>
-                    ) : null}
-                    {gallery.coverPhotoId === photo.id ? (
-                      <span className={styles.coverPill}>Cover</span>
-                    ) : null}
-                  </div>
-                  <div className={styles.photoMeta}>
-                    <span className={styles.photoName} title={photo.originalFilename}>
-                      {photo.originalFilename}
-                    </span>
-                    <div className={styles.photoActions}>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleSetCover(photo.id)}
-                        disabled={gallery.coverPhotoId === photo.id}
-                      >
-                        <Star size={13} /> {gallery.coverPhotoId === photo.id ? 'Cover' : 'Set Cover'}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleDeletePhoto(photo)}
-                        aria-label={`Delete ${photo.originalFilename}`}
-                      >
-                        <Trash2 size={13} />
-                      </Button>
+              {photos.map((photo, idx) => {
+                const { isFlagged, openAnnotations } = getPhotoRequests(photo);
+                return (
+                  <article key={photo.id} className={styles.photoCard}>
+                    <div
+                      className={styles.photoThumbWrap}
+                      onClick={() => {
+                        setLightboxMode('proofing');
+                        setLightboxIndex(idx);
+                      }}
+                    >
+                      <img
+                        src={photo.thumbUrl}
+                        alt={photo.originalFilename}
+                        className={styles.photoThumb}
+                        loading="lazy"
+                      />
+                      {photo.isSelected ? (
+                        <span className={styles.selectedPill}>Selected</span>
+                      ) : null}
+                      {gallery.coverPhotoId === photo.id ? (
+                        <span className={styles.coverPill}>Cover</span>
+                      ) : null}
+                      {isFlagged ? (
+                        <span
+                          className={styles.alertMark}
+                          title={`Client request: ${openAnnotations.length} open markup(s)`}
+                        >
+                          !
+                        </span>
+                      ) : null}
                     </div>
-                  </div>
-                </article>
-              ))}
+                    <div className={styles.photoMeta}>
+                      <span className={styles.photoName} title={photo.originalFilename}>
+                        {photo.originalFilename}
+                      </span>
+                      <div className={styles.photoActions}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleSetCover(photo.id)}
+                          disabled={gallery.coverPhotoId === photo.id}
+                        >
+                          <Star size={13} /> {gallery.coverPhotoId === photo.id ? 'Cover' : 'Set Cover'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleDeletePhoto(photo)}
+                          aria-label={`Delete ${photo.originalFilename}`}
+                        >
+                          <Trash2 size={13} />
+                        </Button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </section>
         ) : null}
@@ -868,6 +921,7 @@ export function AdminGalleryDetailPage() {
                   <span className="eyebrow">Per-Photo Selection Notes</span>
                   {selectedPhotos.map((photo) => {
                     const reviewIdx = reviewPhotos.findIndex((p) => p.id === photo.id);
+                    const { isFlagged } = getPhotoRequests(photo);
                     return (
                       <div
                         key={photo.id}
@@ -880,7 +934,29 @@ export function AdminGalleryDetailPage() {
                           borderBottom: '1px solid var(--border-hairline)',
                         }}
                       >
-                        <span className="mono">{photo.originalFilename}</span>
+                        <span className="mono">
+                          {isFlagged ? (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: '1.2rem',
+                                height: '1.2rem',
+                                borderRadius: '999px',
+                                backgroundColor: '#b91c1c',
+                                color: '#fff',
+                                fontWeight: 700,
+                                fontSize: '0.75rem',
+                                marginRight: '0.5rem',
+                              }}
+                              title="Client added requests on this photo"
+                            >
+                              !
+                            </span>
+                          ) : null}
+                          {photo.originalFilename}
+                        </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                           <span className="muted" style={{ fontSize: '0.84rem' }}>
                             {photo.selectionNote || 'No note'}
@@ -914,35 +990,68 @@ export function AdminGalleryDetailPage() {
 
         {activeTab === 'edits' ? (
           <section style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {reviewPhotos.length === 0 ? (
+            {reviewPhotos.length > 0 ? (
+              <div className={styles.filterRow}>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className={`${styles.filterBtn} ${!onlyFlaggedEdits ? styles.filterBtnActive : ''}`}
+                    onClick={() => setOnlyFlaggedEdits(false)}
+                  >
+                    All ({reviewPhotos.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.filterBtn} ${onlyFlaggedEdits ? styles.filterBtnActive : ''}`}
+                    onClick={() => setOnlyFlaggedEdits(true)}
+                  >
+                    ! Flagged Requests ({flaggedReviewPhotos.length})
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {visibleReviewPhotos.length === 0 ? (
               <div className={styles.panelCard}>
-                <p className="muted">Upload proofs first before attaching edited versions.</p>
+                <p className="muted">
+                  {onlyFlaggedEdits
+                    ? 'No photos currently flagged with open client requests.'
+                    : 'Upload proofs first before attaching edited versions.'}
+                </p>
               </div>
             ) : (
-              reviewPhotos.map((photo, idx) => {
+              visibleReviewPhotos.map((photo) => {
+                const fullIdx = reviewPhotos.findIndex((p) => p.id === photo.id);
                 const latest = photo.versions[photo.versions.length - 1];
+                const { openAnnotations, isFlagged } = getPhotoRequests(photo);
                 const totalAnnotations =
                   photo.annotations.length +
                   photo.versions.reduce((sum, v) => sum + v.annotations.length, 0);
-                const openAnnotations =
-                  photo.annotations.filter((a) => !a.resolved).length +
-                  photo.versions.reduce(
-                    (sum, v) => sum + v.annotations.filter((a) => !a.resolved).length,
-                    0,
-                  );
                 const isUploadingThis = activeUploadPhotoId === photo.id;
 
                 return (
                   <article key={photo.id} className={styles.reviewRow}>
-                    <img
-                      src={latest?.reviewUrl || photo.thumbUrl}
-                      alt={photo.originalFilename}
-                      className={styles.reviewThumb}
+                    <div
+                      className={styles.reviewThumbWrap}
                       onClick={() => {
                         setLightboxMode('admin-review');
-                        setLightboxIndex(idx);
+                        setLightboxIndex(fullIdx);
                       }}
-                    />
+                    >
+                      <img
+                        src={latest?.reviewUrl || photo.thumbUrl}
+                        alt={photo.originalFilename}
+                        className={styles.reviewThumb}
+                      />
+                      {isFlagged ? (
+                        <span
+                          className={styles.alertMark}
+                          title="Submitted client request requires editor attention"
+                        >
+                          !
+                        </span>
+                      ) : null}
+                    </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                       <div
@@ -956,6 +1065,7 @@ export function AdminGalleryDetailPage() {
                       >
                         <div>
                           <span className="mono" style={{ fontWeight: 500 }}>
+                            {isFlagged ? '! ' : ''}
                             {photo.originalFilename}
                           </span>
                           {photo.selectionNote ? (
@@ -968,10 +1078,20 @@ export function AdminGalleryDetailPage() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                           <PhotoApprovalBadge status={photo.approvalStatus} />
                           <span className="mono muted" style={{ fontSize: '0.75rem' }}>
-                            {photo.versions.length} version(s) · {openAnnotations}/{totalAnnotations} open pins
+                            {photo.versions.length} version(s) · {openAnnotations.length}/{totalAnnotations} open pins
                           </span>
                         </div>
                       </div>
+
+                      {openAnnotations.length > 0 ? (
+                        <div className={styles.requestList}>
+                          {openAnnotations.map((ann, aIdx) => (
+                            <div key={ann.id} className={styles.requestItem}>
+                              <strong>! #{aIdx + 1}:</strong> {ann.comment}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
 
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                         <Button
@@ -979,7 +1099,7 @@ export function AdminGalleryDetailPage() {
                           variant="secondary"
                           onClick={() => {
                             setLightboxMode('admin-review');
-                            setLightboxIndex(idx);
+                            setLightboxIndex(fullIdx);
                           }}
                         >
                           <Layers size={14} /> Inspect Pins & Versions
