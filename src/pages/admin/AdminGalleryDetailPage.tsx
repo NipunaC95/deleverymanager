@@ -454,6 +454,9 @@ export function AdminGalleryDetailPage() {
       setPhotos((prev) =>
         prev.map((p) => ({
           ...p,
+          annotations: p.annotations.map((a) =>
+            a.id === annotationId ? { ...a, resolved } : a,
+          ),
           versions: p.versions.map((v) => ({
             ...v,
             annotations: v.annotations.map((a) =>
@@ -863,23 +866,44 @@ export function AdminGalleryDetailPage() {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                   <span className="eyebrow">Per-Photo Selection Notes</span>
-                  {selectedPhotos.map((photo) => (
-                    <div
-                      key={photo.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        gap: '1rem',
-                        padding: '0.65rem 0',
-                        borderBottom: '1px solid var(--border-hairline)',
-                      }}
-                    >
-                      <span className="mono">{photo.originalFilename}</span>
-                      <span className="muted" style={{ fontSize: '0.84rem' }}>
-                        {photo.selectionNote || 'No note'}
-                      </span>
-                    </div>
-                  ))}
+                  {selectedPhotos.map((photo) => {
+                    const reviewIdx = reviewPhotos.findIndex((p) => p.id === photo.id);
+                    return (
+                      <div
+                        key={photo.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '1rem',
+                          padding: '0.65rem 0',
+                          borderBottom: '1px solid var(--border-hairline)',
+                        }}
+                      >
+                        <span className="mono">{photo.originalFilename}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                          <span className="muted" style={{ fontSize: '0.84rem' }}>
+                            {photo.selectionNote || 'No note'}
+                            {photo.annotations.length > 0
+                              ? ` · ${photo.annotations.length} area markup(s)`
+                              : ''}
+                          </span>
+                          {photo.annotations.length > 0 && reviewIdx >= 0 ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                setLightboxMode('admin-review');
+                                setLightboxIndex(reviewIdx);
+                              }}
+                            >
+                              View Markups
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </>
             ) : (
@@ -897,14 +921,15 @@ export function AdminGalleryDetailPage() {
             ) : (
               reviewPhotos.map((photo, idx) => {
                 const latest = photo.versions[photo.versions.length - 1];
-                const totalAnnotations = photo.versions.reduce(
-                  (sum, v) => sum + v.annotations.length,
-                  0,
-                );
-                const openAnnotations = photo.versions.reduce(
-                  (sum, v) => sum + v.annotations.filter((a) => !a.resolved).length,
-                  0,
-                );
+                const totalAnnotations =
+                  photo.annotations.length +
+                  photo.versions.reduce((sum, v) => sum + v.annotations.length, 0);
+                const openAnnotations =
+                  photo.annotations.filter((a) => !a.resolved).length +
+                  photo.versions.reduce(
+                    (sum, v) => sum + v.annotations.filter((a) => !a.resolved).length,
+                    0,
+                  );
                 const isUploadingThis = activeUploadPhotoId === photo.id;
 
                 return (

@@ -13,10 +13,11 @@
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
-  padding: 0.875rem var(--space-5);
+  gap: var(--space-3);
+  padding: 0.75rem var(--space-5);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   background-color: rgba(20, 20, 19, 0.96);
 }
@@ -43,14 +44,53 @@
 
 .topActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.toolGroup {
+  display: inline-flex;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+}
+
+.toolBtn {
+  @include button-reset;
+  @include focus-ring;
+  height: 2.15rem;
+  padding: 0 0.7rem;
+  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: rgba(250, 249, 247, 0.85);
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+
+  &:last-child {
+    border-right: 0;
+  }
+
+  &:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.toolBtnActive {
+  background-color: #f59e0b;
+  color: #141413;
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    background-color: #fbbf24;
+  }
 }
 
 .iconBtn {
   @include button-reset;
   @include focus-ring;
-  height: 2.25rem;
+  height: 2.15rem;
   padding: 0 0.75rem;
   border-radius: var(--radius-xs);
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -108,11 +148,11 @@
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  z-index: 5;
-  width: 2.75rem;
-  height: 2.75rem;
+  z-index: 6;
+  width: 2.65rem;
+  height: 2.65rem;
   border-radius: var(--radius-pill);
-  background-color: rgba(20, 20, 19, 0.75);
+  background-color: rgba(20, 20, 19, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: var(--ink-inverse);
   display: inline-flex;
@@ -147,6 +187,7 @@
 
 .annotatable {
   cursor: crosshair;
+  touch-action: none;
 }
 
 .image {
@@ -158,6 +199,41 @@
   user-select: none;
   -webkit-user-drag: none;
   pointer-events: none;
+}
+
+.svgOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.strokeHalo {
+  fill: none;
+  stroke: rgba(20, 20, 19, 0.7);
+  stroke-width: 5.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.strokeLine {
+  fill: none;
+  stroke: #f59e0b;
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.strokeLineActive {
+  stroke: #fbbf24;
+  stroke-width: 4px;
+}
+
+.strokeLineResolved {
+  stroke: #34d399;
+  opacity: 0.65;
 }
 
 .compareBase {
@@ -202,7 +278,7 @@
   height: 100%;
   opacity: 0;
   cursor: ew-resize;
-  z-index: 4;
+  z-index: 5;
 }
 
 .pin {
@@ -232,17 +308,74 @@
 
 .pinResolved {
   background-color: #2f7a4b;
-  opacity: 0.8;
+  opacity: 0.85;
 }
 
 .pinActive {
   transform: translate(-50%, -50%) scale(1.2);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.88);
 }
 
 .pinDraft {
   background-color: var(--ink-inverse);
   color: var(--ink-primary);
+}
+
+.floatingBox {
+  position: absolute;
+  z-index: 4;
+  width: 235px;
+  padding: 0.6rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background-color: rgba(20, 20, 19, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  color: var(--ink-inverse);
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  cursor: default;
+  user-select: text;
+}
+
+.floatingBoxActive {
+  border-color: #f59e0b;
+  z-index: 5;
+}
+
+.floatingBoxHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: rgba(250, 249, 247, 0.65);
+}
+
+.floatingBoxText {
+  font-size: 0.8rem;
+  color: rgba(250, 249, 247, 0.96);
+  word-break: break-word;
+}
+
+.floatingInput {
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0.45rem 0.55rem;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: var(--radius-xs);
+  color: var(--ink-inverse);
+  font-size: 0.8rem;
+  resize: vertical;
+
+  &:focus {
+    outline: none;
+    border-color: #f59e0b;
+  }
 }
 
 .sidebar {
@@ -276,7 +409,7 @@
 
 .noteInput {
   width: 100%;
-  min-height: 5rem;
+  min-height: 4.5rem;
   padding: 0.6rem 0.75rem;
   background-color: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -323,16 +456,6 @@
   gap: var(--space-2);
 }
 
-.pinComposer {
-  padding: var(--space-3);
-  border-radius: var(--radius-xs);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background-color: rgba(255, 255, 255, 0.06);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
 .pinList {
   display: flex;
   flex-direction: column;
@@ -355,8 +478,8 @@
 }
 
 .pinItemActive {
-  border-color: #ffffff;
-  background-color: rgba(255, 255, 255, 0.1);
+  border-color: #f59e0b;
+  background-color: rgba(245, 158, 11, 0.12);
 }
 
 .pinItemHeader {

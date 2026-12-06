@@ -1,14 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   Columns2,
-  MessageSquarePlus,
+  Eye,
+  EyeOff,
+  MapPin,
+  PenTool,
   Trash2,
   X,
 } from 'lucide-react';
-import type { PhotoApprovalStatus, PhotoDTO } from '@shared/types';
+import type {
+  AnnotationDTO,
+  AnnotationPoint,
+  PhotoApprovalStatus,
+  PhotoDTO,
+} from '@shared/types';
 import { Button } from './Button';
 import { PhotoApprovalBadge } from './StatusBadge';
 import styles from './Lightbox.module.scss';
@@ -25,18 +33,53 @@ export interface LightboxProps {
   maxSelections?: number;
   onToggleSelect?: (photo: PhotoDTO) => void;
   onSaveSelectionNote?: (photo: PhotoDTO, note: string) => Promise<void>;
+  onAddPhotoAnnotation?: (
+    photoId: string,
+    xPercent: number,
+    yPercent: number,
+    comment: string,
+    strokes?: AnnotationPoint[][],
+  ) => Promise<void>;
   // Review controls
   canAnnotate?: boolean;
   canApprove?: boolean;
-  onAddAnnotation?: (
+  onAddVersionAnnotation?: (
     versionId: string,
     xPercent: number,
     yPercent: number,
     comment: string,
+    strokes?: AnnotationPoint[][],
   ) => Promise<void>;
   onDeleteAnnotation?: (annotationId: string) => Promise<void>;
   onToggleResolveAnnotation?: (annotationId: string, resolved: boolean) => Promise<void>;
   onSetApproval?: (photoId: string, status: PhotoApprovalStatus) => Promise<void>;
+}
+
+function strokesToPathD(points: AnnotationPoint[]): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) {
+    const p = points[0]!;
+    return `M ${p.x} ${p.y} L ${p.x + 0.01} ${p.y + 0.01}`;
+  }
+  return points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`)
+    .join(' ');
+}
+
+function computeFloatingBoxStyle(xPercent: number, yPercent: number): CSSProperties {
+  const style: CSSProperties = {};
+  if (xPercent > 58) {
+    style.right = `calc(${100 - xPercent}% + 14px)`;
+  } else {
+    style.left = `calc(${xPercent}% + 14px)`;
+  }
+
+  if (yPercent > 65) {
+    style.bottom = `calc(${100 - yPercent}% + 8px)`;
+  } else {
+    style.top = `${Math.max(4, yPercent)}%`;
+  }
+  return style;
 }
 
 export function Lightbox({
@@ -50,9 +93,10 @@ export function Lightbox({
   maxSelections = 0,
   onToggleSelect,
   onSaveSelectionNote,
+  onAddPhotoAnnotation,
   canAnnotate = false,
   canApprove = false,
-  onAddAnnotation,
+  onAddVersionAnnotation,
   onDeleteAnnotation,
   onToggleResolveAnnotation,
   onSetApproval,
@@ -71,19 +115,26 @@ export function Lightbox({
   const [compareEnabled, setCompareEnabled] = useState(false);
   const [comparePercent, setComparePercent] = useState(50);
 
-  const [draftPin, setDraftPin] = useState<{ x: number; y: number } | null>(null);
-  const [pinComment, setPinComment] = useState('');
-  const [submittingPin, setSubmittingPin] = useState(false);
-  const [activePinId, setActivePinId] = useState<string | null>(null);
+  // Pen & Floating Box State
+  const [tool, setTool] = useState<'pen' | 'pin'>('pen');
+  const [showFloatingBoxes, setShowFloatingBoxes] = useState(true);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [draftStrokes, setDraftStrokes] = useState<AnnotationPoint[][]>([]);
+  const [draftAnchor, setDraftAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [draftComment, setDraftComment] = useState('');
+  const [submittingMarkup, setSubmittingMarkup] = useState(false);
+  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
 
   useEffect(() => {
     setNoteDraft(photo?.selectionNote ?? '');
     const latest = photo?.versions[photo.versions.length - 1];
     setSelectedVersionId(latest?.id ?? null);
     setCompareEnabled(false);
-    setDraftPin(null);
-    setPinComment('');
-    setActivePinId(null);
+    setIsDrawing(false);
+    setDraftStrokes([]);
+    setDraftAnchor(null);
+    setDraftComment('');
+    setActiveAnnotationId(null);
   }, [photo?.id]);
 
   const activeVersion = useMemo(() => {
@@ -100,6 +151,38 @@ export function Lightbox({
     return idx > 0 ? photo.versions[idx - 1] : photo.versions[0];
   }, [photo, activeVersion]);
 
+  // Determine whether the user can actively mark up the currently displayed image
+  const canMarkup = useMemo(() => {
+    if (!photo || compareEnabled) return false;
+    if (mode === 'proofing') {
+      return Boolean(canSelect && photo.isSelected && onAddPhotoAnnotation);
+    }
+    if (mode === 'review') {
+      return Boolean(canAnnotate && activeVersion && onAddVersionAnnotation);
+    }
+    return false;
+  }, [
+    photo,
+    compareEnabled,
+    mode,
+    canSelect,
+    onAddPhotoAnnotation,
+    canAnnotate,
+    activeVersion,
+    onAddVersionAnnotation,
+  ]);
+
+  // Annotations to display on canvas:
+  // In proofing mode (or admin viewing proofing): show selection-phase photo.annotations
+  // In review / admin-review mode: show activeVersion.annotations AND any selection-phase photo.annotations
+  const displayedAnnotations: AnnotationDTO[] = useMemo(() => {
+    if (!photo) return [];
+    if (mode === 'proofing') {
+      return photo.annotations ?? [];
+    }
+    return [...(photo.annotations ?? []), ...(activeVersion?.annotations ?? [])];
+  }, [photo, mode, activeVersion]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -109,8 +192,10 @@ export function Lightbox({
         target?.isContentEditable;
 
       if (e.key === 'Escape') {
-        if (draftPin) {
-          setDraftPin(null);
+        if (draftAnchor || draftStrokes.length > 0) {
+          setDraftAnchor(null);
+          setDraftStrokes([]);
+          setDraftComment('');
           return;
         }
         onClose();
@@ -145,7 +230,8 @@ export function Lightbox({
     mode,
     canSelect,
     photo,
-    draftPin,
+    draftAnchor,
+    draftStrokes.length,
     onClose,
     onChangeIndex,
     onToggleSelect,
@@ -158,35 +244,117 @@ export function Lightbox({
       ? photo.proofUrl
       : activeVersion?.reviewUrl || photo.proofUrl;
 
-  const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (mode === 'proofing' || !canAnnotate || !activeVersion || compareEnabled) {
-      return;
-    }
+  const toPercentCoords = (clientX: number, clientY: number): AnnotationPoint | null => {
     const wrap = imageWrapRef.current;
-    if (!wrap) return;
+    if (!wrap) return null;
     const rect = wrap.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
-    setDraftPin({ x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) });
-    setPinComment('');
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const x = Number(
+      Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100)).toFixed(2),
+    );
+    const y = Number(
+      Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100)).toFixed(2),
+    );
+    return { x, y };
   };
 
-  const handleSavePin = async () => {
-    if (!draftPin || !activeVersion || !pinComment.trim() || !onAddAnnotation) return;
-    setSubmittingPin(true);
+  const isOverlayUiTarget = (target: EventTarget | null): boolean => {
+    if (!(target instanceof HTMLElement)) return false;
+    return Boolean(target.closest('[data-markup-ui="true"]'));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canMarkup || isOverlayUiTarget(e.target)) return;
+    const pt = toPercentCoords(e.clientX, e.clientY);
+    if (!pt) return;
+
+    if (tool === 'pin') {
+      setDraftStrokes([]);
+      setDraftAnchor(pt);
+      setDraftComment('');
+      return;
+    }
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDrawing(true);
+    setDraftStrokes((prev) => [...prev, [pt]]);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDrawing || tool !== 'pen') return;
+    const pt = toPercentCoords(e.clientX, e.clientY);
+    if (!pt) return;
+
+    setDraftStrokes((prev) => {
+      if (prev.length === 0) return [[pt]];
+      const copy = [...prev];
+      const lastStroke = copy[copy.length - 1]!;
+      const prevPt = lastStroke[lastStroke.length - 1];
+      if (prevPt) {
+        const dist = Math.hypot(pt.x - prevPt.x, pt.y - prevPt.y);
+        if (dist < 0.35) return prev;
+      }
+      copy[copy.length - 1] = [...lastStroke, pt];
+      return copy;
+    });
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDrawing) return;
+    setIsDrawing(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    // Anchor floating comment box near the top-right or end of the drawn area
+    const lastStroke = draftStrokes[draftStrokes.length - 1];
+    if (lastStroke && lastStroke.length > 0) {
+      let maxX = 0;
+      let minY = 100;
+      for (const stroke of draftStrokes) {
+        for (const p of stroke) {
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+        }
+      }
+      setDraftAnchor({
+        x: Number(Math.min(96, maxX).toFixed(2)),
+        y: Number(Math.max(4, minY).toFixed(2)),
+      });
+    }
+  };
+
+  const handleDiscardDraft = () => {
+    setDraftAnchor(null);
+    setDraftStrokes([]);
+    setDraftComment('');
+  };
+
+  const handleSaveMarkup = async () => {
+    if (!draftAnchor || !draftComment.trim()) return;
+    setSubmittingMarkup(true);
     try {
-      await onAddAnnotation(
-        activeVersion.id,
-        draftPin.x,
-        draftPin.y,
-        pinComment.trim(),
-      );
-      setDraftPin(null);
-      setPinComment('');
+      const strokesToSave = draftStrokes.length > 0 ? draftStrokes : undefined;
+      if (mode === 'proofing' && onAddPhotoAnnotation) {
+        await onAddPhotoAnnotation(
+          photo.id,
+          draftAnchor.x,
+          draftAnchor.y,
+          draftComment.trim(),
+          strokesToSave,
+        );
+      } else if (mode === 'review' && activeVersion && onAddVersionAnnotation) {
+        await onAddVersionAnnotation(
+          activeVersion.id,
+          draftAnchor.x,
+          draftAnchor.y,
+          draftComment.trim(),
+          strokesToSave,
+        );
+      }
+      handleDiscardDraft();
     } finally {
-      setSubmittingPin(false);
+      setSubmittingMarkup(false);
     }
   };
 
@@ -198,6 +366,13 @@ export function Lightbox({
     } finally {
       setSavingNote(false);
     }
+  };
+
+  const canDeleteAnn = (ann: AnnotationDTO): boolean => {
+    if (ann.resolved || !onDeleteAnnotation) return false;
+    if (mode === 'proofing') return canSelect && ann.photoVersionId === null;
+    if (mode === 'review') return canAnnotate && ann.photoVersionId !== null;
+    return false;
   };
 
   return (
@@ -218,6 +393,38 @@ export function Lightbox({
         </div>
 
         <div className={styles.topActions}>
+          {canMarkup ? (
+            <div className={styles.toolGroup} role="group" aria-label="Markup tool">
+              <button
+                type="button"
+                className={`${styles.toolBtn} ${tool === 'pen' ? styles.toolBtnActive : ''}`}
+                onClick={() => setTool('pen')}
+                title="Draw freehand area on photo"
+              >
+                <PenTool size={14} /> Pen Tool
+              </button>
+              <button
+                type="button"
+                className={`${styles.toolBtn} ${tool === 'pin' ? styles.toolBtnActive : ''}`}
+                onClick={() => setTool('pin')}
+                title="Click anywhere to drop a pin"
+              >
+                <MapPin size={14} /> Pin
+              </button>
+            </div>
+          ) : null}
+
+          {displayedAnnotations.length > 0 ? (
+            <button
+              type="button"
+              className={styles.iconBtn}
+              onClick={() => setShowFloatingBoxes((prev) => !prev)}
+            >
+              {showFloatingBoxes ? <EyeOff size={14} /> : <Eye size={14} />}
+              {showFloatingBoxes ? 'Hide Boxes' : `Show Boxes (${displayedAnnotations.length})`}
+            </button>
+          ) : null}
+
           {mode === 'proofing' && canSelect && onToggleSelect ? (
             <button
               type="button"
@@ -236,7 +443,9 @@ export function Lightbox({
               onClick={() => setCompareEnabled((prev) => !prev)}
             >
               <Columns2 size={15} />
-              {compareEnabled ? 'Exit Compare' : `Compare v${compareBaseVersion.versionNumber} / v${activeVersion?.versionNumber}`}
+              {compareEnabled
+                ? 'Exit Compare'
+                : `Compare v${compareBaseVersion.versionNumber} / v${activeVersion?.versionNumber}`}
             </button>
           ) : null}
 
@@ -266,10 +475,10 @@ export function Lightbox({
 
           <div
             ref={imageWrapRef}
-            className={`${styles.imageWrap} ${
-              canAnnotate && !compareEnabled && activeVersion ? styles.annotatable : ''
-            }`}
-            onClick={handleStageClick}
+            className={`${styles.imageWrap} ${canMarkup ? styles.annotatable : ''}`}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
           >
             <img
               src={displaySrc}
@@ -305,35 +514,190 @@ export function Lightbox({
                   aria-label="Before and after version comparison slider"
                 />
               </>
-            ) : null}
-
-            {!compareEnabled &&
-              activeVersion?.annotations.map((ann, idx) => (
-                <button
-                  key={ann.id}
-                  type="button"
-                  style={{ left: `${ann.xPercent}%`, top: `${ann.yPercent}%` }}
-                  className={`${styles.pin} ${ann.resolved ? styles.pinResolved : ''} ${
-                    activePinId === ann.id ? styles.pinActive : ''
-                  }`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActivePinId(ann.id);
-                  }}
-                  title={ann.comment}
+            ) : (
+              <>
+                <svg
+                  className={styles.svgOverlay}
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
                 >
-                  {idx + 1}
-                </button>
-              ))}
+                  {displayedAnnotations.map((ann) =>
+                    ann.strokes?.map((stroke, sIdx) => {
+                      const d = strokesToPathD(stroke);
+                      const isActive = activeAnnotationId === ann.id;
+                      return (
+                        <g key={`${ann.id}-${sIdx}`}>
+                          <path
+                            d={d}
+                            className={styles.strokeHalo}
+                            vectorEffect="non-scaling-stroke"
+                          />
+                          <path
+                            d={d}
+                            className={`${styles.strokeLine} ${
+                              isActive ? styles.strokeLineActive : ''
+                            } ${ann.resolved ? styles.strokeLineResolved : ''}`}
+                            vectorEffect="non-scaling-stroke"
+                          />
+                        </g>
+                      );
+                    }),
+                  )}
 
-            {!compareEnabled && draftPin ? (
-              <span
-                className={`${styles.pin} ${styles.pinDraft}`}
-                style={{ left: `${draftPin.x}%`, top: `${draftPin.y}%` }}
-              >
-                +
-              </span>
-            ) : null}
+                  {draftStrokes.map((stroke, idx) => {
+                    const d = strokesToPathD(stroke);
+                    return (
+                      <g key={`draft-${idx}`}>
+                        <path
+                          d={d}
+                          className={styles.strokeHalo}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                        <path
+                          d={d}
+                          className={`${styles.strokeLine} ${styles.strokeLineActive}`}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      </g>
+                    );
+                  })}
+                </svg>
+
+                {displayedAnnotations.map((ann, idx) => {
+                  const isActive = activeAnnotationId === ann.id;
+                  return (
+                    <div key={ann.id}>
+                      <button
+                        type="button"
+                        data-markup-ui="true"
+                        style={{ left: `${ann.xPercent}%`, top: `${ann.yPercent}%` }}
+                        className={`${styles.pin} ${ann.resolved ? styles.pinResolved : ''} ${
+                          isActive ? styles.pinActive : ''
+                        }`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveAnnotationId(isActive ? null : ann.id);
+                          setShowFloatingBoxes(true);
+                        }}
+                        title={ann.comment}
+                      >
+                        {idx + 1}
+                      </button>
+
+                      {showFloatingBoxes ? (
+                        <div
+                          data-markup-ui="true"
+                          style={computeFloatingBoxStyle(ann.xPercent, ann.yPercent)}
+                          className={`${styles.floatingBox} ${
+                            isActive ? styles.floatingBoxActive : ''
+                          }`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveAnnotationId(ann.id);
+                          }}
+                        >
+                          <div className={styles.floatingBoxHeader}>
+                            <span>
+                              #{idx + 1} ·{' '}
+                              {ann.revisionRound === 0
+                                ? 'Selection'
+                                : `Round ${ann.revisionRound}`}
+                              {ann.resolved ? ' · Resolved' : ''}
+                            </span>
+                            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                              {mode === 'admin-review' && onToggleResolveAnnotation ? (
+                                <button
+                                  type="button"
+                                  className={styles.pinActionLink}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void onToggleResolveAnnotation(ann.id, !ann.resolved);
+                                  }}
+                                >
+                                  {ann.resolved ? 'Reopen' : 'Resolve'}
+                                </button>
+                              ) : null}
+                              {canDeleteAnn(ann) ? (
+                                <button
+                                  type="button"
+                                  className={styles.pinActionLink}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void onDeleteAnnotation!(ann.id);
+                                  }}
+                                  aria-label="Delete comment"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                          <p className={styles.floatingBoxText}>{ann.comment}</p>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+
+                {draftAnchor ? (
+                  <>
+                    <span
+                      data-markup-ui="true"
+                      className={`${styles.pin} ${styles.pinDraft}`}
+                      style={{ left: `${draftAnchor.x}%`, top: `${draftAnchor.y}%` }}
+                    >
+                      +
+                    </span>
+                    <div
+                      data-markup-ui="true"
+                      style={computeFloatingBoxStyle(draftAnchor.x, draftAnchor.y)}
+                      className={`${styles.floatingBox} ${styles.floatingBoxActive}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className={styles.floatingBoxHeader}>
+                        <span>
+                          {draftStrokes.length > 0 ? 'Marked Area Note' : 'New Pin Note'}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.pinActionLink}
+                          onClick={handleDiscardDraft}
+                        >
+                          Discard
+                        </button>
+                      </div>
+                      <textarea
+                        className={styles.floatingInput}
+                        placeholder="Add comment for this marked area…"
+                        value={draftComment}
+                        onChange={(e) => setDraftComment(e.target.value)}
+                        onKeyDown={(e) => {
+                          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleSaveMarkup();
+                          }
+                        }}
+                        autoFocus
+                      />
+                      <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end' }}>
+                        <Button size="sm" variant="ghost" onClick={handleDiscardDraft}>
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={submittingMarkup}
+                          disabled={!draftComment.trim()}
+                          onClick={handleSaveMarkup}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+              </>
+            )}
           </div>
 
           <button
@@ -351,34 +715,52 @@ export function Lightbox({
           {mode === 'proofing' ? (
             <>
               <div className={styles.sideSection}>
-                <span className={styles.sideLabel}>Selection Status</span>
-                <p style={{ fontSize: '0.875rem', color: 'rgba(250,249,247,0.86)' }}>
-                  {photo.isSelected
-                    ? 'Included in your final selection.'
-                    : 'Not yet selected.'}
-                </p>
+                <span className={styles.sideLabel}>Selection & Area Markup</span>
+                {photo.isSelected ? (
+                  <p style={{ fontSize: '0.84rem', color: 'rgba(250,249,247,0.86)' }}>
+                    {canSelect
+                      ? 'Selected! Draw directly on the photo with the Pen Tool or switch to Pin to attach floating comment boxes.'
+                      : 'Included in your final selection.'}
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <p style={{ fontSize: '0.84rem', color: 'rgba(250,249,247,0.68)' }}>
+                      Select this photo first to draw with the Pen Tool and leave area comments.
+                    </p>
+                    {canSelect && onToggleSelect ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={selectedCount >= maxSelections}
+                        onClick={() => onToggleSelect(photo)}
+                      >
+                        <Check size={14} /> Select Photo to Comment
+                      </Button>
+                    ) : null}
+                  </div>
+                )}
               </div>
 
               <div className={styles.sideSection}>
                 <label htmlFor="lightbox-note" className={styles.sideLabel}>
-                  Retouching / Editing Note
+                  General Photo Note
                 </label>
                 <textarea
                   id="lightbox-note"
                   className={styles.noteInput}
-                  placeholder="Optional note for the photographer (e.g., soften stray hairs, crop 4x5)…"
+                  placeholder="Optional overall note (e.g., crop 4x5, black & white)…"
                   value={noteDraft}
-                  disabled={!canSelect}
+                  disabled={!canSelect || !photo.isSelected}
                   onChange={(e) => setNoteDraft(e.target.value)}
                 />
-                {canSelect && onSaveSelectionNote ? (
+                {canSelect && photo.isSelected && onSaveSelectionNote ? (
                   <Button
                     size="sm"
                     variant="secondary"
                     loading={savingNote}
                     onClick={handleSaveNote}
                   >
-                    Save Note
+                    Save General Note
                   </Button>
                 ) : null}
               </div>
@@ -437,118 +819,85 @@ export function Lightbox({
                 </div>
               ) : null}
 
-              {canAnnotate && activeVersion ? (
+              {canMarkup ? (
                 <div className={styles.sideSection}>
-                  <span className={styles.sideLabel}>Pin Annotations</span>
-                  <p style={{ fontSize: '0.8rem', color: 'rgba(250,249,247,0.68)' }}>
-                    <MessageSquarePlus
-                      size={13}
-                      style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }}
-                    />
-                    Click anywhere on the photo to drop a retouching pin.
+                  <span className={styles.sideLabel}>Area Markup</span>
+                  <p style={{ fontSize: '0.8rem', color: 'rgba(250,249,247,0.72)' }}>
+                    Draw directly on the photo with the <strong>Pen Tool</strong> or click with <strong>Pin</strong> to open a floating comment box.
                   </p>
                 </div>
               ) : null}
-
-              {draftPin ? (
-                <div className={styles.pinComposer}>
-                  <span className={styles.sideLabel}>
-                    New Pin ({draftPin.x.toFixed(0)}%, {draftPin.y.toFixed(0)}%)
-                  </span>
-                  <textarea
-                    className={styles.noteInput}
-                    placeholder="Describe the adjustment needed at this spot…"
-                    value={pinComment}
-                    onChange={(e) => setPinComment(e.target.value)}
-                    autoFocus
-                  />
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      loading={submittingPin}
-                      disabled={!pinComment.trim()}
-                      onClick={handleSavePin}
-                    >
-                      Add Pin
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setDraftPin(null)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-
-              <div className={styles.sideSection}>
-                <span className={styles.sideLabel}>
-                  Comments ({activeVersion?.annotations.length ?? 0})
-                </span>
-                {activeVersion && activeVersion.annotations.length > 0 ? (
-                  <div className={styles.pinList}>
-                    {activeVersion.annotations.map((ann, idx) => (
-                      <div
-                        key={ann.id}
-                        className={`${styles.pinItem} ${
-                          activePinId === ann.id ? styles.pinItemActive : ''
-                        }`}
-                        onClick={() => setActivePinId(ann.id)}
-                      >
-                        <div className={styles.pinItemHeader}>
-                          <span>
-                            Pin #{idx + 1} · Round {ann.revisionRound}
-                          </span>
-                          <div style={{ display: 'flex', gap: '0.5rem' }}>
-                            {mode === 'admin-review' && onToggleResolveAnnotation ? (
-                              <button
-                                type="button"
-                                className={styles.pinActionLink}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void onToggleResolveAnnotation(ann.id, !ann.resolved);
-                                }}
-                              >
-                                {ann.resolved ? 'Reopen' : 'Mark Resolved'}
-                              </button>
-                            ) : (
-                              <span>{ann.resolved ? 'Resolved' : 'Open'}</span>
-                            )}
-                            {mode === 'review' &&
-                            canAnnotate &&
-                            !ann.resolved &&
-                            onDeleteAnnotation ? (
-                              <button
-                                type="button"
-                                className={styles.pinActionLink}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void onDeleteAnnotation(ann.id);
-                                }}
-                                aria-label="Delete pin"
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            ) : null}
-                          </div>
-                        </div>
-                        <p className={styles.pinComment}>{ann.comment}</p>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p style={{ fontSize: '0.8125rem', color: 'rgba(250,249,247,0.5)' }}>
-                    No annotations on this version yet.
-                  </p>
-                )}
-              </div>
             </>
           )}
 
+          <div className={styles.sideSection}>
+            <span className={styles.sideLabel}>
+              Area Comments ({displayedAnnotations.length})
+            </span>
+            {displayedAnnotations.length > 0 ? (
+              <div className={styles.pinList}>
+                {displayedAnnotations.map((ann, idx) => (
+                  <div
+                    key={ann.id}
+                    className={`${styles.pinItem} ${
+                      activeAnnotationId === ann.id ? styles.pinItemActive : ''
+                    }`}
+                    onClick={() => {
+                      setActiveAnnotationId(ann.id);
+                      setShowFloatingBoxes(true);
+                    }}
+                  >
+                    <div className={styles.pinItemHeader}>
+                      <span>
+                        #{idx + 1} ·{' '}
+                        {ann.revisionRound === 0
+                          ? 'Selection'
+                          : `Round ${ann.revisionRound}`}
+                        {ann.strokes && ann.strokes.length > 0 ? ' · Pen Mark' : ''}
+                      </span>
+                      <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        {mode === 'admin-review' && onToggleResolveAnnotation ? (
+                          <button
+                            type="button"
+                            className={styles.pinActionLink}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void onToggleResolveAnnotation(ann.id, !ann.resolved);
+                            }}
+                          >
+                            {ann.resolved ? 'Reopen' : 'Mark Resolved'}
+                          </button>
+                        ) : (
+                          <span>{ann.resolved ? 'Resolved' : 'Open'}</span>
+                        )}
+                        {canDeleteAnn(ann) ? (
+                          <button
+                            type="button"
+                            className={styles.pinActionLink}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void onDeleteAnnotation!(ann.id);
+                            }}
+                            aria-label="Delete annotation"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                    <p className={styles.pinComment}>{ann.comment}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p style={{ fontSize: '0.8125rem', color: 'rgba(250,249,247,0.5)' }}>
+                No marked areas yet.
+              </p>
+            )}
+          </div>
+
           <div className={styles.shortcuts}>
-            ← / → Navigate · {mode === 'proofing' ? 'Space Toggle Select · ' : ''}Esc Close
+            ← / → Navigate · {mode === 'proofing' ? 'Space Select · ' : ''}Esc Cancel/Close
           </div>
         </aside>
       </div>

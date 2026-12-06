@@ -10,6 +10,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type {
+  AnnotationDTO,
+  AnnotationPoint,
   ClientGalleryResponse,
   FinalDownloadAsset,
   PhotoApprovalStatus,
@@ -214,19 +216,51 @@ export function ClientGalleryPage() {
     }
   };
 
-  const handleAddAnnotation = async (
+  const handleAddPhotoAnnotation = async (
+    photoId: string,
+    xPercent: number,
+    yPercent: number,
+    comment: string,
+    strokes?: AnnotationPoint[][],
+  ) => {
+    if (!slug) return;
+    const res = await apiFetch<{ annotation: AnnotationDTO }>(
+      `/api/g/${slug}/photos/${photoId}/annotations`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ xPercent, yPercent, comment, strokes }),
+      },
+    );
+
+    setData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        photos: prev.photos.map((p) =>
+          p.id === photoId
+            ? { ...p, annotations: [...p.annotations, res.annotation] }
+            : p,
+        ),
+      };
+    });
+    showToast('Area comment saved', 'success');
+  };
+
+  const handleAddVersionAnnotation = async (
     versionId: string,
     xPercent: number,
     yPercent: number,
     comment: string,
+    strokes?: AnnotationPoint[][],
   ) => {
     if (!slug) return;
-    const res = await apiFetch<{
-      annotation: PhotoDTO['versions'][number]['annotations'][number];
-    }>(`/api/g/${slug}/versions/${versionId}/annotations`, {
-      method: 'POST',
-      body: JSON.stringify({ xPercent, yPercent, comment }),
-    });
+    const res = await apiFetch<{ annotation: AnnotationDTO }>(
+      `/api/g/${slug}/versions/${versionId}/annotations`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ xPercent, yPercent, comment, strokes }),
+      },
+    );
 
     setData((prev) => {
       if (!prev) return prev;
@@ -247,7 +281,7 @@ export function ClientGalleryPage() {
         }),
       };
     });
-    showToast('Pin annotation added', 'success');
+    showToast('Area comment saved', 'success');
   };
 
   const handleDeleteAnnotation = async (annotationId: string) => {
@@ -261,6 +295,7 @@ export function ClientGalleryPage() {
         ...prev,
         photos: prev.photos.map((p) => ({
           ...p,
+          annotations: p.annotations.filter((a) => a.id !== annotationId),
           versions: p.versions.map((v) => ({
             ...v,
             annotations: v.annotations.filter((a) => a.id !== annotationId),
@@ -650,9 +685,10 @@ export function ClientGalleryPage() {
                   </div>
                   <div className={styles.proofFooter}>
                     <span className={styles.proofName}>{photo.originalFilename}</span>
-                    {photo.selectionNote ? (
-                      <span className={styles.noteBadge} title={photo.selectionNote}>
-                        <MessageSquare size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /> Note
+                    {photo.selectionNote || photo.annotations.length > 0 ? (
+                      <span className={styles.noteBadge} title={photo.selectionNote ?? ''}>
+                        <MessageSquare size={12} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
+                        {photo.annotations.length > 0 ? `${photo.annotations.length} mark(s)` : 'Note'}
                       </span>
                     ) : null}
                   </div>
@@ -890,9 +926,10 @@ export function ClientGalleryPage() {
           maxSelections={gallery.maxSelections}
           onToggleSelect={handleToggleSelect}
           onSaveSelectionNote={handleSaveNote}
+          onAddPhotoAnnotation={handleAddPhotoAnnotation}
           canAnnotate={canRequestRevisions}
           canApprove={gallery.status === 'IN_REVIEW'}
-          onAddAnnotation={handleAddAnnotation}
+          onAddVersionAnnotation={handleAddVersionAnnotation}
           onDeleteAnnotation={handleDeleteAnnotation}
           onSetApproval={handleSetApproval}
         />
