@@ -1,0 +1,167 @@
+export const GALLERY_STATUSES = [
+  'DRAFT',
+  'PROOFING',
+  'SELECTION_SUBMITTED',
+  'EDITING',
+  'IN_REVIEW',
+  'CHANGES_REQUESTED',
+  'APPROVED',
+  'DELIVERED',
+] as const;
+
+export type GalleryStatus = (typeof GALLERY_STATUSES)[number];
+
+export const GALLERY_STATUS_LABELS: Record<GalleryStatus, string> = {
+  DRAFT: 'Draft',
+  PROOFING: 'Proofing',
+  SELECTION_SUBMITTED: 'Selection Submitted',
+  EDITING: 'Editing',
+  IN_REVIEW: 'In Review',
+  CHANGES_REQUESTED: 'Changes Requested',
+  APPROVED: 'Approved',
+  DELIVERED: 'Delivered',
+};
+
+export const PHOTO_APPROVAL_STATUSES = [
+  'PENDING',
+  'APPROVED',
+  'CHANGES_REQUESTED',
+] as const;
+
+export type PhotoApprovalStatus = (typeof PHOTO_APPROVAL_STATUSES)[number];
+
+export type WatermarkPosition = 'center' | 'bottom-right' | 'diagonal-tile';
+export type WatermarkMode = 'text' | 'logo';
+
+export interface WatermarkConfig {
+  mode: WatermarkMode;
+  text: string;
+  logoDataUrl?: string | null;
+  logoR2Key?: string | null;
+  opacity: number; // 0.05 to 1.0
+  position: WatermarkPosition;
+  scale?: number; // relative scale multiplier, default 1.0
+}
+
+export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
+  mode: 'text',
+  text: 'ATELIER PROOF',
+  logoDataUrl: null,
+  logoR2Key: null,
+  opacity: 0.35,
+  position: 'diagonal-tile',
+  scale: 1,
+};
+
+export interface AdminRecord {
+  id: string;
+  email: string;
+  createdAt: string;
+}
+
+export interface GalleryDTO {
+  id: string;
+  slug: string;
+  title: string;
+  clientName: string;
+  status: GalleryStatus;
+  maxSelections: number;
+  maxRevisionRounds: number;
+  currentRevisionRound: number;
+  hasDownloadPin: boolean;
+  downloadPin?: string | null; // Returned to admin only
+  coverPhotoId: string | null;
+  coverThumbUrl: string | null;
+  selectionDeadline: string | null;
+  expiresAt: string | null;
+  watermarkConfig: WatermarkConfig;
+  createdAt: string;
+  photoCount?: number;
+  selectedCount?: number;
+}
+
+export interface AnnotationDTO {
+  id: string;
+  photoVersionId: string;
+  revisionRound: number;
+  xPercent: number;
+  yPercent: number;
+  comment: string;
+  resolved: boolean;
+  createdAt: string;
+}
+
+export interface PhotoVersionDTO {
+  id: string;
+  photoId: string;
+  versionNumber: number;
+  reviewUrl: string | null;
+  hasFinalHires: boolean;
+  hasFinalWeb: boolean;
+  reviewR2Key?: string;
+  finalHiresR2Key?: string | null;
+  finalWebR2Key?: string | null;
+  createdAt: string;
+  annotations: AnnotationDTO[];
+}
+
+export interface PhotoDTO {
+  id: string;
+  galleryId: string;
+  originalFilename: string;
+  thumbUrl: string;
+  proofUrl: string;
+  isSelected: boolean;
+  selectionNote: string | null;
+  approvalStatus: PhotoApprovalStatus;
+  sortOrder: number;
+  width: number | null;
+  height: number | null;
+  versions: PhotoVersionDTO[];
+}
+
+export interface PresignUploadRequest {
+  filename: string;
+  contentType: string;
+  kind: 'proof' | 'thumb' | 'review' | 'final-hires' | 'final-web' | 'logo';
+  photoId?: string;
+  versionNumber?: number;
+}
+
+export interface PresignUploadResponse {
+  key: string;
+  uploadUrl: string;
+  method: 'PUT';
+  headers: Record<string, string>;
+}
+
+export interface AdminGalleryDetailResponse {
+  gallery: GalleryDTO;
+  photos: PhotoDTO[];
+}
+
+export interface ClientGalleryResponse {
+  gallery: Omit<GalleryDTO, 'downloadPin'>;
+  photos: PhotoDTO[];
+  pinRequired: boolean;
+  pinVerified: boolean;
+}
+
+export interface FinalDownloadAsset {
+  photoId: string;
+  filename: string;
+  versionNumber: number;
+  hiresUrl: string | null;
+  webUrl: string | null;
+}
+
+export const VALID_ADMIN_TRANSITIONS: Record<GalleryStatus, readonly GalleryStatus[]> = {
+  DRAFT: ['PROOFING'],
+  PROOFING: ['DRAFT', 'SELECTION_SUBMITTED'],
+  SELECTION_SUBMITTED: ['PROOFING', 'EDITING'],
+  EDITING: ['IN_REVIEW', 'SELECTION_SUBMITTED'],
+  IN_REVIEW: ['EDITING', 'CHANGES_REQUESTED', 'APPROVED'],
+  CHANGES_REQUESTED: ['EDITING', 'IN_REVIEW'],
+  APPROVED: ['DELIVERED', 'IN_REVIEW'],
+  DELIVERED: ['APPROVED'],
+};
