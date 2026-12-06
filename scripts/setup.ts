@@ -127,6 +127,9 @@ function syncSecrets(projectName: string): void {
       `npx wrangler pages secret bulk "${tmpFile}" --project-name "${projectName}"`,
       { stdio: 'inherit' },
     );
+    console.log(
+      'Secrets synced! Run `npm run deploy` so the live Cloudflare Pages deployment picks them up.',
+    );
   } finally {
     if (fs.existsSync(tmpFile)) {
       fs.unlinkSync(tmpFile);
