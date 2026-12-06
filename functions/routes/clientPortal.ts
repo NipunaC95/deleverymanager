@@ -6,6 +6,7 @@ import { verifyPassword } from '../lib/crypto';
 import { presignR2Get } from '../lib/r2';
 import { hydrateGalleryPhotos, toGalleryDTO } from '../lib/galleryMapper';
 import { dispatchNotificationWebhook } from '../lib/notify';
+import { runInBackground } from '../lib/background';
 import {
   clearClientCookie,
   issueClientCookie,
@@ -23,14 +24,6 @@ function isExpired(isoDate: string | null): boolean {
   if (!isoDate) return false;
   const ts = Date.parse(isoDate);
   return Number.isFinite(ts) && ts < Date.now();
-}
-
-function runInBackground(c: { executionCtx: ExecutionContext }, promise: Promise<unknown>): void {
-  try {
-    c.executionCtx.waitUntil(promise);
-  } catch {
-    void promise;
-  }
 }
 
 clientPortalRoutes.get('/:slug/info', async (c) => {
@@ -719,17 +712,20 @@ clientPortalRoutes.get('/:slug/downloads', async (c) => {
     if (!latest) continue;
 
     const baseName = photo.originalFilename.replace(/\.[^/.]+$/, '');
+    const hiresExt = latest.finalHiresR2Key?.split('.').pop()?.toLowerCase() || 'jpg';
+    const webExt = latest.finalWebR2Key?.split('.').pop()?.toLowerCase() || 'webp';
+
     const hiresUrl = latest.finalHiresR2Key
       ? await presignR2Get(c.env, origin, latest.finalHiresR2Key, {
           ttlSeconds: 1800,
-          downloadFilename: `${baseName}-hires.jpg`,
+          downloadFilename: `${baseName}-hires.${hiresExt}`,
         })
       : null;
 
     const webUrl = latest.finalWebR2Key
       ? await presignR2Get(c.env, origin, latest.finalWebR2Key, {
           ttlSeconds: 1800,
-          downloadFilename: `${baseName}-web.webp`,
+          downloadFilename: `${baseName}-web.${webExt}`,
         })
       : null;
 
