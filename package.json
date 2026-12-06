@@ -1,0 +1,35 @@
+{
+  "name": "atelier-proof",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:pages": "npm run build && wrangler pages dev dist",
+    "build": "tsc --noEmit && tsc -p functions/tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc -p functions/tsconfig.json --noEmit",
+    "preview": "vite preview",
+    "db:migrate:local": "wrangler d1 migrations apply delivery_manager_db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply delivery_manager_db --remote"
+  },
+  "dependencies": {
+    "aws4fetch": "^1.0.20",
+    "drizzle-orm": "^0.38.4",
+    "fflate": "^0.8.2",
+    "hono": "^4.7.4",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250310.0",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "sass": "^1.85.1",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "wrangler": "^3.114.0"
+  }
+}
