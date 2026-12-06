@@ -9,6 +9,7 @@ import {
   Send,
   ShieldCheck,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import type {
   AnnotationDTO,
   AnnotationPoint,
@@ -19,13 +20,30 @@ import type {
 } from '@shared/types';
 import { apiFetch, ApiError } from '@/lib/api';
 import { downloadAssetsAsZip, type ZipProgress } from '@/lib/zipDownload';
-import { Button } from '@/components/Button';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Progress } from '@/components/ui/progress';
 import { GalleryStatusBadge, PhotoApprovalBadge } from '@/components/StatusBadge';
-import { Modal } from '@/components/Modal';
 import { Lightbox } from '@/components/Lightbox';
-import { useToast } from '@/components/Toast';
-import formStyles from '@/components/FormField.module.scss';
-import styles from './ClientGalleryPage.module.scss';
+import { cn } from '@/lib/utils';
 
 interface PublicInfo {
   slug: string;
@@ -40,7 +58,6 @@ interface PublicInfo {
 
 export function ClientGalleryPage() {
   const { slug } = useParams<{ slug: string }>();
-  const { showToast } = useToast();
 
   const [info, setInfo] = useState<PublicInfo | null>(null);
   const [data, setData] = useState<ClientGalleryResponse | null>(null);
@@ -90,12 +107,12 @@ export function ClientGalleryPage() {
       if (err instanceof ApiError && err.status === 404) {
         setNotFound(true);
       } else {
-        showToast(err instanceof Error ? err.message : 'Unable to open gallery', 'error');
+        toast.error(err instanceof Error ? err.message : 'Unable to open gallery');
       }
     } finally {
       setLoading(false);
     }
-  }, [slug, loadGalleryData, showToast]);
+  }, [slug, loadGalleryData]);
 
   useEffect(() => {
     void bootstrap();
@@ -142,14 +159,12 @@ export function ClientGalleryPage() {
     if (!slug || !gallery || gallery.status !== 'PROOFING') return;
     const nextSelected = !photo.isSelected;
     if (nextSelected && selectedCount >= gallery.maxSelections) {
-      showToast(
+      toast.error(
         `Selection cap reached (${gallery.maxSelections} maximum). Deselect another photo first.`,
-        'error',
       );
       return;
     }
 
-    // Optimistic update
     setData((prev) =>
       prev
         ? {
@@ -167,7 +182,6 @@ export function ClientGalleryPage() {
         body: JSON.stringify({ isSelected: nextSelected }),
       });
     } catch (err) {
-      // Revert
       setData((prev) =>
         prev
           ? {
@@ -178,7 +192,7 @@ export function ClientGalleryPage() {
             }
           : prev,
       );
-      showToast(err instanceof Error ? err.message : 'Selection failed', 'error');
+      toast.error(err instanceof Error ? err.message : 'Selection failed');
     }
   };
 
@@ -198,7 +212,7 @@ export function ClientGalleryPage() {
           }
         : prev,
     );
-    showToast('Editing note saved', 'success');
+    toast.success('Editing note saved');
   };
 
   const handleSubmitSelection = async () => {
@@ -208,9 +222,9 @@ export function ClientGalleryPage() {
       await apiFetch(`/api/g/${slug}/submit-selection`, { method: 'POST' });
       setSubmitModalOpen(false);
       await loadGalleryData();
-      showToast('Final selection submitted to studio', 'success');
+      toast.success('Final selection submitted to studio');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Submission failed', 'error');
+      toast.error(err instanceof Error ? err.message : 'Submission failed');
     } finally {
       setSubmittingAction(false);
     }
@@ -243,7 +257,7 @@ export function ClientGalleryPage() {
         ),
       };
     });
-    showToast('Area comment saved', 'success');
+    toast.success('Area comment saved');
   };
 
   const handleAddVersionAnnotation = async (
@@ -281,7 +295,7 @@ export function ClientGalleryPage() {
         }),
       };
     });
-    showToast('Area comment saved', 'success');
+    toast.success('Area comment saved');
   };
 
   const handleDeleteAnnotation = async (annotationId: string) => {
@@ -323,7 +337,7 @@ export function ClientGalleryPage() {
           : prev,
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to update status', 'error');
+      toast.error(err instanceof Error ? err.message : 'Unable to update status');
     }
   };
 
@@ -333,9 +347,9 @@ export function ClientGalleryPage() {
     try {
       await apiFetch(`/api/g/${slug}/submit-revisions`, { method: 'POST' });
       await loadGalleryData();
-      showToast('Revision requests sent to studio', 'success');
+      toast.success('Revision requests sent to studio');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to submit revisions', 'error');
+      toast.error(err instanceof Error ? err.message : 'Unable to submit revisions');
     } finally {
       setSubmittingAction(false);
     }
@@ -347,9 +361,9 @@ export function ClientGalleryPage() {
     try {
       await apiFetch(`/api/g/${slug}/approve-gallery`, { method: 'POST' });
       await loadGalleryData();
-      showToast('Gallery approved! Studio will prepare final files.', 'success');
+      toast.success('Gallery approved! Studio will prepare final files.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to approve gallery', 'error');
+      toast.error(err instanceof Error ? err.message : 'Unable to approve gallery');
     } finally {
       setSubmittingAction(false);
     }
@@ -366,7 +380,7 @@ export function ClientGalleryPage() {
         body: JSON.stringify({ pin: pinInput }),
       });
       await loadGalleryData();
-      showToast('Download PIN verified', 'success');
+      toast.success('Download PIN verified');
     } catch (err) {
       setPinError(err instanceof ApiError ? err.message : 'Invalid PIN');
     } finally {
@@ -383,9 +397,9 @@ export function ClientGalleryPage() {
         `${gallery.slug}-${variant}.zip`,
         setZipProgress,
       );
-      showToast('ZIP download ready', 'success');
+      toast.success('ZIP download ready');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'ZIP download failed', 'error');
+      toast.error(err instanceof Error ? err.message : 'ZIP download failed');
     } finally {
       setZipProgress(null);
     }
@@ -393,80 +407,95 @@ export function ClientGalleryPage() {
 
   if (loading) {
     return (
-      <main className={styles.gatePage}>
-        <div className={styles.gateCard}>
-          <span className="eyebrow">Delivery Manager</span>
-          <p className="muted">Loading private client gallery…</p>
-        </div>
+      <main className="grid min-h-screen place-items-center bg-background p-6">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              Delivery Manager
+            </span>
+            <CardDescription>Loading private client gallery…</CardDescription>
+          </CardHeader>
+        </Card>
       </main>
     );
   }
 
   if (notFound || !info) {
     return (
-      <main className={styles.gatePage}>
-        <div className={styles.gateCard}>
-          <span className="eyebrow">404</span>
-          <h1 className="section-title">Gallery Not Found</h1>
-          <p className="muted">
-            Please verify the share URL provided by your photographer.
-          </p>
-        </div>
+      <main className="grid min-h-screen place-items-center bg-background p-6">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              404
+            </span>
+            <CardTitle className="font-serif text-2xl font-normal">
+              Gallery Not Found
+            </CardTitle>
+            <CardDescription>
+              Please verify the share URL provided by your photographer.
+            </CardDescription>
+          </CardHeader>
+        </Card>
       </main>
     );
   }
 
   if (info.expired) {
     return (
-      <main className={styles.gatePage}>
-        <div className={styles.gateCard}>
-          <span className="eyebrow">{info.clientName}</span>
-          <h1 className="section-title">{info.title}</h1>
-          <p className="muted">
-            This gallery link has expired. Please contact the studio to request renewed access.
-          </p>
-        </div>
+      <main className="grid min-h-screen place-items-center bg-background p-6">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              {info.clientName}
+            </span>
+            <CardTitle className="font-serif text-2xl font-normal">{info.title}</CardTitle>
+            <CardDescription>
+              This gallery link has expired. Please contact the studio to request renewed access.
+            </CardDescription>
+          </CardHeader>
+        </Card>
       </main>
     );
   }
 
   if (!data || !gallery) {
     return (
-      <main className={styles.gatePage}>
-        <section className={styles.gateCard}>
-          <header>
-            <span className="eyebrow">{info.clientName}</span>
-            <h1 className="display-title" style={{ marginTop: '0.25rem' }}>
-              {info.title}
-            </h1>
-          </header>
-
-          <p className="muted" style={{ fontSize: '0.9rem' }}>
-            Enter your private gallery password to view proofs, review edits, or download final photography.
-          </p>
-
-          <form className={formStyles.form} onSubmit={handleUnlock}>
-            {unlockError ? <div className={formStyles.errorBox}>{unlockError}</div> : null}
-            <div className={formStyles.field}>
-              <label htmlFor="client-pass" className={formStyles.label}>
-                Gallery Password
-              </label>
-              <input
-                id="client-pass"
-                type="password"
-                required
-                autoFocus
-                className={formStyles.input}
-                placeholder="Enter access password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            <Button type="submit" fullWidth loading={unlocking}>
-              <Lock size={15} /> Open Gallery
-            </Button>
-          </form>
-        </section>
+      <main className="grid min-h-screen place-items-center bg-background p-6">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+              {info.clientName}
+            </span>
+            <CardTitle className="font-serif text-3xl font-normal">{info.title}</CardTitle>
+            <CardDescription>
+              Enter your private gallery password to view proofs, review edits, or download final photography.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handleUnlock}>
+              {unlockError ? (
+                <Alert variant="destructive">
+                  <AlertDescription>{unlockError}</AlertDescription>
+                </Alert>
+              ) : null}
+              <div className="space-y-2">
+                <Label htmlFor="client-pass">Gallery Password</Label>
+                <Input
+                  id="client-pass"
+                  type="password"
+                  required
+                  autoFocus
+                  placeholder="Enter access password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={unlocking}>
+                <Lock className="size-4" /> {unlocking ? 'Unlocking…' : 'Open Gallery'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
       </main>
     );
   }
@@ -499,31 +528,38 @@ export function ClientGalleryPage() {
 
   return (
     <div
-      className={styles.page}
+      className="min-h-screen flex flex-col bg-background text-foreground"
       onContextMenu={(e) => {
         if (!isDeliveredPhase) e.preventDefault();
       }}
     >
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <div className={styles.titleGroup}>
-            <span className="eyebrow">{gallery.clientName}</span>
-            <h1 className="section-title">{gallery.title}</h1>
+      <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-3.5">
+          <div>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+              {gallery.clientName}
+            </span>
+            <h1 className="font-serif text-3xl leading-none tracking-tight">
+              {gallery.title}
+            </h1>
           </div>
 
-          <div className={styles.headerActions}>
+          <div className="flex flex-wrap items-center gap-2.5">
             <GalleryStatusBadge status={gallery.status} />
 
             {isProofingPhase ? (
-              <span className={styles.counterPill}>
+              <Badge variant="outline" className="font-mono text-xs">
                 {selectedCount} / {gallery.maxSelections} selected
-              </span>
+              </Badge>
             ) : null}
 
             {isReviewPhase ? (
-              <span className={styles.roundPill}>
+              <Badge
+                variant="outline"
+                className="border-amber-200 bg-amber-50 font-mono text-xs text-amber-900"
+              >
                 Review Round {displayRound} of {gallery.maxRevisionRounds}
-              </span>
+              </Badge>
             ) : null}
 
             {gallery.status === 'PROOFING' ? (
@@ -532,7 +568,7 @@ export function ClientGalleryPage() {
                 disabled={selectedCount === 0}
                 onClick={() => setSubmitModalOpen(true)}
               >
-                <Send size={14} /> Submit Final Selection
+                <Send className="size-3.5" /> Submit Final Selection
               </Button>
             ) : null}
 
@@ -540,19 +576,18 @@ export function ClientGalleryPage() {
               <>
                 <Button
                   size="sm"
-                  variant="secondary"
-                  disabled={!canRequestRevisions}
-                  loading={submittingAction}
+                  variant="outline"
+                  disabled={!canRequestRevisions || submittingAction}
                   onClick={handleSubmitRevisions}
                 >
                   Submit Revision Requests
                 </Button>
                 <Button
                   size="sm"
-                  loading={submittingAction}
+                  disabled={submittingAction}
                   onClick={handleApproveGallery}
                 >
-                  <ShieldCheck size={14} /> Approve Final Gallery
+                  <ShieldCheck className="size-3.5" /> Approve Final Gallery
                 </Button>
               </>
             ) : null}
@@ -560,114 +595,113 @@ export function ClientGalleryPage() {
         </div>
       </header>
 
-      <main className={styles.main}>
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-5 py-7 pb-16">
         {gallery.status === 'DRAFT' ? (
-          <section className={styles.banner}>
-            <div>
-              <h2 className="card-title">Gallery In Preparation</h2>
-              <p className="muted" style={{ fontSize: '0.875rem' }}>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Gallery In Preparation</CardTitle>
+              <CardDescription>
                 Your photographer is preparing the stamped proofs. Check back shortly.
-              </p>
-            </div>
-          </section>
+              </CardDescription>
+            </CardHeader>
+          </Card>
         ) : null}
 
         {gallery.status === 'SELECTION_SUBMITTED' || gallery.status === 'EDITING' ? (
-          <section className={styles.banner}>
-            <div>
-              <h2 className="card-title">Selection Received & Locked</h2>
-              <p className="muted" style={{ fontSize: '0.875rem' }}>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Selection Received & Locked</CardTitle>
+              <CardDescription>
                 You selected {selectedCount} photograph{selectedCount === 1 ? '' : 's'}. The studio is now retouching your selections.
-              </p>
-            </div>
-          </section>
+              </CardDescription>
+            </CardHeader>
+          </Card>
         ) : null}
 
         {gallery.status === 'CHANGES_REQUESTED' ? (
-          <section className={styles.banner}>
-            <div>
-              <h2 className="card-title">Revision Requests Sent</h2>
-              <p className="muted" style={{ fontSize: '0.875rem' }}>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Revision Requests Sent</CardTitle>
+              <CardDescription>
                 Round {gallery.currentRevisionRound} of {gallery.maxRevisionRounds} feedback submitted. Your photographer will upload updated versions soon.
-              </p>
-            </div>
-          </section>
+              </CardDescription>
+            </CardHeader>
+          </Card>
         ) : null}
 
         {gallery.status === 'IN_REVIEW' && !canRequestRevisions ? (
-          <section className={styles.banner}>
-            <div>
-              <h2 className="card-title">Included Revision Rounds Complete</h2>
-              <p className="muted" style={{ fontSize: '0.875rem' }}>
-                All {gallery.maxRevisionRounds} included revision round(s) have been used. Please review the latest edits and click <strong>Approve Final Gallery</strong>, or contact the studio if you need an extra round.
-              </p>
-            </div>
-          </section>
+          <Alert>
+            <AlertDescription>
+              All {gallery.maxRevisionRounds} included revision round(s) have been used. Please review the latest edits and click <strong>Approve Final Gallery</strong>, or contact the studio if you need an extra round.
+            </AlertDescription>
+          </Alert>
         ) : null}
 
         {gallery.status === 'APPROVED' ? (
-          <section className={styles.banner}>
-            <div>
-              <h2 className="card-title">Final Gallery Approved</h2>
-              <p className="muted" style={{ fontSize: '0.875rem' }}>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Final Gallery Approved</CardTitle>
+              <CardDescription>
                 Thank you! The studio is preparing your clean high-resolution and web-sized downloads.
-              </p>
-            </div>
-          </section>
+              </CardDescription>
+            </CardHeader>
+          </Card>
         ) : null}
 
         {/* PHASE 1: STAMPED PHOTO SELECTION */}
         {isProofingPhase && gallery.status !== 'DRAFT' ? (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center' }}>
-              <div className={styles.filterTabs}>
-                <button
-                  type="button"
-                  className={`${styles.filterBtn} ${!filterSelected ? styles.filterBtnActive : ''}`}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant={!filterSelected ? 'default' : 'outline'}
                   onClick={() => setFilterSelected(false)}
                 >
                   All Proofs ({photos.length})
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.filterBtn} ${filterSelected ? styles.filterBtnActive : ''}`}
+                </Button>
+                <Button
+                  size="sm"
+                  variant={filterSelected ? 'default' : 'outline'}
                   onClick={() => setFilterSelected(true)}
                 >
                   Selected ({selectedCount})
-                </button>
+                </Button>
               </div>
               {gallery.selectionDeadline ? (
-                <span className="mono muted" style={{ fontSize: '0.75rem' }}>
+                <span className="font-mono text-xs text-muted-foreground">
                   Selection deadline: {gallery.selectionDeadline}
                 </span>
               ) : null}
             </div>
 
-            <section className={styles.masonryGrid}>
+            <section className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4">
               {visibleProofs.map((photo, idx) => (
-                <article
+                <Card
                   key={photo.id}
-                  className={`${styles.proofItem} ${
-                    photo.isSelected ? styles.proofItemSelected : ''
-                  }`}
+                  className={cn(
+                    'mb-4 break-inside-avoid overflow-hidden py-0 gap-0 transition-shadow',
+                    photo.isSelected && 'ring-2 ring-foreground',
+                  )}
                 >
                   <div
-                    className={styles.proofImageWrap}
+                    className="relative cursor-zoom-in select-none bg-muted"
                     onClick={() => setLightboxIndex(idx)}
                   >
                     <img
                       src={photo.thumbUrl}
                       alt={photo.originalFilename}
-                      className={styles.proofImg}
+                      className="block h-auto w-full select-none"
                       loading="lazy"
                       draggable={false}
                     />
                     {canModifySelection ? (
                       <button
                         type="button"
-                        className={`${styles.selectBtn} ${
-                          photo.isSelected ? styles.selectBtnActive : ''
-                        }`}
+                        className={cn(
+                          'absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full border-2 border-white/90 text-white transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-40',
+                          photo.isSelected ? 'bg-foreground' : 'bg-zinc-950/60',
+                        )}
                         disabled={!photo.isSelected && selectedCount >= gallery.maxSelections}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -679,20 +713,27 @@ export function ClientGalleryPage() {
                             : `Select ${photo.originalFilename}`
                         }
                       >
-                        <Check size={16} />
+                        <Check className="size-4" />
                       </button>
                     ) : null}
                   </div>
-                  <div className={styles.proofFooter}>
-                    <span className={styles.proofName}>{photo.originalFilename}</span>
+                  <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
+                    <span className="truncate font-mono text-xs text-muted-foreground">
+                      {photo.originalFilename}
+                    </span>
                     {photo.selectionNote || photo.annotations.length > 0 ? (
-                      <span className={styles.noteBadge} title={photo.selectionNote ?? ''}>
-                        <MessageSquare size={12} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
-                        {photo.annotations.length > 0 ? `${photo.annotations.length} mark(s)` : 'Note'}
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground"
+                        title={photo.selectionNote ?? ''}
+                      >
+                        <MessageSquare className="size-3" />
+                        {photo.annotations.length > 0
+                          ? `${photo.annotations.length} mark(s)`
+                          : 'Note'}
                       </span>
                     ) : null}
                   </div>
-                </article>
+                </Card>
               ))}
             </section>
           </>
@@ -700,61 +741,47 @@ export function ClientGalleryPage() {
 
         {/* PHASE 2: EDITED REVIEW & REVISION ROUNDS */}
         {isReviewPhase ? (
-          <section className={styles.reviewGrid}>
+          <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {reviewPhotos.map((photo, idx) => {
               const latest = photo.versions[photo.versions.length - 1];
               const pinCount = latest?.annotations.length ?? 0;
 
               return (
-                <article key={photo.id} className={styles.reviewCard}>
+                <Card key={photo.id} className="overflow-hidden py-0 gap-0">
                   <div
-                    className={styles.reviewImgWrap}
+                    className="aspect-[4/3] cursor-pointer select-none bg-muted"
                     onClick={() => setLightboxIndex(idx)}
                   >
                     <img
                       src={latest?.reviewUrl || photo.thumbUrl}
                       alt={photo.originalFilename}
-                      className={styles.reviewImg}
+                      className="h-full w-full select-none object-cover"
                       loading="lazy"
                       draggable={false}
                     />
                   </div>
-                  <div className={styles.reviewMeta}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '0.5rem',
-                      }}
-                    >
-                      <span className="mono" style={{ fontSize: '0.78rem' }}>
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-xs">
                         {photo.originalFilename}
                       </span>
                       <PhotoApprovalBadge status={photo.approvalStatus} />
                     </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        fontSize: '0.75rem',
-                      }}
-                    >
-                      <span className="mono muted">
-                        {latest ? `v${latest.versionNumber}` : 'Pending edit'} · {pinCount} pin(s)
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {latest ? `v${latest.versionNumber}` : 'Pending edit'} · {pinCount}{' '}
+                        pin(s)
                       </span>
                       <Button
                         size="sm"
-                        variant="secondary"
+                        variant="outline"
                         onClick={() => setLightboxIndex(idx)}
                       >
                         Inspect & Pin
                       </Button>
                     </div>
-                  </div>
-                </article>
+                  </CardContent>
+                </Card>
               );
             })}
           </section>
@@ -763,128 +790,132 @@ export function ClientGalleryPage() {
         {/* PHASE 3: CLEAN FINAL DELIVERY */}
         {isDeliveredPhase ? (
           data.pinRequired && !data.pinVerified ? (
-            <section className={styles.gateCard} style={{ margin: '2rem auto' }}>
-              <span className="eyebrow">Final Delivery Protection</span>
-              <h2 className="section-title">Enter 4-Digit Download PIN</h2>
-              <p className="muted" style={{ fontSize: '0.875rem' }}>
-                Enter the 4-digit PIN provided by your photographer to unlock unwatermarked high-resolution and web-size downloads.
-              </p>
-              <form className={formStyles.form} onSubmit={handleVerifyPin}>
-                {pinError ? <div className={formStyles.errorBox}>{pinError}</div> : null}
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="\d{4}"
-                  maxLength={4}
-                  required
-                  className={styles.pinInput}
-                  placeholder="0000"
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                />
-                <Button type="submit" loading={verifyingPin}>
-                  Unlock Downloads
-                </Button>
-              </form>
-            </section>
+            <Card className="mx-auto my-8 w-full max-w-md">
+              <CardHeader>
+                <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Final Delivery Protection
+                </span>
+                <CardTitle className="font-serif text-2xl font-normal">
+                  Enter 4-Digit Download PIN
+                </CardTitle>
+                <CardDescription>
+                  Enter the 4-digit PIN provided by your photographer to unlock unwatermarked high-resolution and web-size downloads.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form className="space-y-4" onSubmit={handleVerifyPin}>
+                  {pinError ? (
+                    <Alert variant="destructive">
+                      <AlertDescription>{pinError}</AlertDescription>
+                    </Alert>
+                  ) : null}
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="\d{4}"
+                    maxLength={4}
+                    required
+                    className="w-36 text-center font-mono text-2xl tracking-[0.35em]"
+                    placeholder="0000"
+                    value={pinInput}
+                    onChange={(e) => setPinInput(e.target.value)}
+                  />
+                  <Button type="submit" disabled={verifyingPin}>
+                    {verifyingPin ? 'Verifying…' : 'Unlock Downloads'}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
           ) : (
             <>
-              <section className={styles.deliveryToolbar}>
-                <div>
-                  <span className="eyebrow">Final Clean Delivery</span>
-                  <h2 className="section-title">
-                    {downloads.length} Final Photograph{downloads.length === 1 ? '' : 's'} Ready
-                  </h2>
-                </div>
+              <Card>
+                <CardHeader className="flex-row flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                      Final Clean Delivery
+                    </span>
+                    <CardTitle className="font-serif text-3xl font-normal">
+                      {downloads.length} Final Photograph
+                      {downloads.length === 1 ? '' : 's'} Ready
+                    </CardTitle>
+                  </div>
 
-                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-                  {hasHires ? (
-                    <Button
-                      disabled={Boolean(zipProgress)}
-                      onClick={() => handleZipDownload('hires')}
-                    >
-                      <Archive size={15} /> Download All High-Res (.ZIP)
-                    </Button>
-                  ) : null}
-                  {hasWeb ? (
-                    <Button
-                      variant="secondary"
-                      disabled={Boolean(zipProgress)}
-                      onClick={() => handleZipDownload('web')}
-                    >
-                      <Archive size={15} /> Download All Web-Size (.ZIP)
-                    </Button>
-                  ) : null}
-                </div>
+                  <div className="flex flex-wrap gap-2">
+                    {hasHires ? (
+                      <Button
+                        disabled={Boolean(zipProgress)}
+                        onClick={() => handleZipDownload('hires')}
+                      >
+                        <Archive className="size-4" /> Download All High-Res (.ZIP)
+                      </Button>
+                    ) : null}
+                    {hasWeb ? (
+                      <Button
+                        variant="outline"
+                        disabled={Boolean(zipProgress)}
+                        onClick={() => handleZipDownload('web')}
+                      >
+                        <Archive className="size-4" /> Download All Web-Size (.ZIP)
+                      </Button>
+                    ) : null}
+                  </div>
+                </CardHeader>
 
                 {zipProgress ? (
-                  <div className={styles.zipProgress}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        fontSize: '0.78rem',
-                      }}
-                    >
-                      <span className="mono">
+                  <CardContent className="space-y-2 pt-0">
+                    <div className="flex justify-between font-mono text-xs">
+                      <span>
                         Packing {zipProgress.completed} / {zipProgress.total}:{' '}
                         {zipProgress.currentFilename}
                       </span>
-                      <span className="mono">
+                      <span>
                         {Math.round((zipProgress.completed / zipProgress.total) * 100)}%
                       </span>
                     </div>
-                    <div className={styles.zipBar}>
-                      <div
-                        className={styles.zipFill}
-                        style={{
-                          width: `${(zipProgress.completed / zipProgress.total) * 100}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
+                    <Progress
+                      value={(zipProgress.completed / zipProgress.total) * 100}
+                      className="h-2"
+                    />
+                  </CardContent>
                 ) : null}
-              </section>
+              </Card>
 
-              <section className={styles.downloadGrid}>
+              <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {downloads.map((asset) => {
                   const photo = photos.find((p) => p.id === asset.photoId);
                   const latestVer = photo?.versions[photo.versions.length - 1];
                   return (
-                    <article key={asset.photoId} className={styles.downloadCard}>
+                    <Card key={asset.photoId} className="overflow-hidden py-0 gap-0">
                       <img
                         src={latestVer?.reviewUrl || photo?.thumbUrl}
                         alt={asset.filename}
-                        className={styles.reviewImg}
-                        style={{ aspectRatio: '4 / 3' }}
+                        className="aspect-[4/3] w-full object-cover"
                       />
-                      <div className={styles.downloadActions}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span className="mono" style={{ fontSize: '0.78rem' }}>
-                            {asset.filename}
-                          </span>
-                          <span className="mono muted" style={{ fontSize: '0.72rem' }}>
+                      <CardContent className="space-y-2.5 p-3">
+                        <div className="flex items-center justify-between font-mono text-xs">
+                          <span className="truncate">{asset.filename}</span>
+                          <span className="text-muted-foreground">
                             v{asset.versionNumber}
                           </span>
                         </div>
-                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <div className="flex flex-wrap gap-2">
                           {asset.hiresUrl ? (
-                            <a href={asset.hiresUrl} download>
-                              <Button size="sm">
-                                <Download size={13} /> High-Res
-                              </Button>
-                            </a>
+                            <Button asChild size="sm">
+                              <a href={asset.hiresUrl} download>
+                                <Download className="size-3.5" /> High-Res
+                              </a>
+                            </Button>
                           ) : null}
                           {asset.webUrl ? (
-                            <a href={asset.webUrl} download>
-                              <Button size="sm" variant="secondary">
-                                <Download size={13} /> Web-Size
-                              </Button>
-                            </a>
+                            <Button asChild size="sm" variant="outline">
+                              <a href={asset.webUrl} download>
+                                <Download className="size-3.5" /> Web-Size
+                              </a>
+                            </Button>
                           ) : null}
                         </div>
-                      </div>
-                    </article>
+                      </CardContent>
+                    </Card>
                   );
                 })}
               </section>
@@ -893,26 +924,27 @@ export function ClientGalleryPage() {
         ) : null}
       </main>
 
-      <Modal
-        open={submitModalOpen}
-        onClose={() => setSubmitModalOpen(false)}
-        title="Submit Final Selection"
-        footer={
-          <>
+      <Dialog open={submitModalOpen} onOpenChange={setSubmitModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="font-serif text-2xl font-normal">
+              Submit Final Selection
+            </DialogTitle>
+            <DialogDescription>
+              You have selected <strong>{selectedCount}</strong> of{' '}
+              <strong>{gallery.maxSelections}</strong> allowed photographs. Once submitted, your selection will lock and the studio will begin retouching.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
             <Button variant="ghost" onClick={() => setSubmitModalOpen(false)}>
               Keep Reviewing
             </Button>
-            <Button loading={submittingAction} onClick={handleSubmitSelection}>
-              Confirm & Lock Selection
+            <Button disabled={submittingAction} onClick={handleSubmitSelection}>
+              {submittingAction ? 'Submitting…' : 'Confirm & Lock Selection'}
             </Button>
-          </>
-        }
-      >
-        <p style={{ fontSize: '0.9375rem' }}>
-          You have selected <strong>{selectedCount}</strong> of{' '}
-          <strong>{gallery.maxSelections}</strong> allowed photographs. Once submitted, your selection will lock and the studio will begin retouching.
-        </p>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {lightboxIndex !== null ? (
         <Lightbox
