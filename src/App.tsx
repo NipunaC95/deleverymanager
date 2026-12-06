@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { ToastProvider } from '@/components/Toast';
+import { Toaster } from '@/components/ui/sonner';
 import { HomePage } from '@/pages/HomePage';
 import { AdminLoginPage } from '@/pages/admin/AdminLoginPage';
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage';
@@ -8,7 +8,7 @@ import { ClientGalleryPage } from '@/pages/client/ClientGalleryPage';
 
 export function App() {
   return (
-    <ToastProvider>
+    <>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -19,7 +19,8 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
-    </ToastProvider>
+      <Toaster position="bottom-right" richColors />
+    </>
   );
 }
 

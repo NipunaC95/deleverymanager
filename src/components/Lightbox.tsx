@@ -17,9 +17,11 @@ import type {
   PhotoApprovalStatus,
   PhotoDTO,
 } from '@shared/types';
-import { Button } from './Button';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
 import { PhotoApprovalBadge } from './StatusBadge';
-import styles from './Lightbox.module.scss';
+import { cn } from '@/lib/utils';
 
 export interface LightboxProps {
   photos: PhotoDTO[];
@@ -27,7 +29,6 @@ export interface LightboxProps {
   mode: 'proofing' | 'review' | 'admin-review';
   onClose: () => void;
   onChangeIndex: (index: number) => void;
-  // Proofing controls
   canSelect?: boolean;
   selectedCount?: number;
   maxSelections?: number;
@@ -40,7 +41,6 @@ export interface LightboxProps {
     comment: string,
     strokes?: AnnotationPoint[][],
   ) => Promise<void>;
-  // Review controls
   canAnnotate?: boolean;
   canApprove?: boolean;
   onAddVersionAnnotation?: (
@@ -61,9 +61,7 @@ function strokesToPathD(points: AnnotationPoint[]): string {
     const p = points[0]!;
     return `M ${p.x} ${p.y} L ${p.x + 0.01} ${p.y + 0.01}`;
   }
-  return points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`)
-    .join(' ');
+  return points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
 }
 
 function computeFloatingBoxStyle(xPercent: number, yPercent: number): CSSProperties {
@@ -115,7 +113,6 @@ export function Lightbox({
   const [compareEnabled, setCompareEnabled] = useState(false);
   const [comparePercent, setComparePercent] = useState(50);
 
-  // Pen & Floating Box State
   const [tool, setTool] = useState<'pen' | 'pin'>('pen');
   const [showFloatingBoxes, setShowFloatingBoxes] = useState(true);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -151,7 +148,6 @@ export function Lightbox({
     return idx > 0 ? photo.versions[idx - 1] : photo.versions[0];
   }, [photo, activeVersion]);
 
-  // Determine whether the user can actively mark up the currently displayed image
   const canMarkup = useMemo(() => {
     if (!photo || compareEnabled) return false;
     if (mode === 'proofing') {
@@ -172,9 +168,6 @@ export function Lightbox({
     onAddVersionAnnotation,
   ]);
 
-  // Annotations to display on canvas:
-  // In proofing mode (or admin viewing proofing): show selection-phase photo.annotations
-  // In review / admin-review mode: show activeVersion.annotations AND any selection-phase photo.annotations
   const displayedAnnotations: AnnotationDTO[] = useMemo(() => {
     if (!photo) return [];
     if (mode === 'proofing') {
@@ -240,9 +233,7 @@ export function Lightbox({
   if (!photo) return null;
 
   const displaySrc =
-    mode === 'proofing'
-      ? photo.proofUrl
-      : activeVersion?.reviewUrl || photo.proofUrl;
+    mode === 'proofing' ? photo.proofUrl : activeVersion?.reviewUrl || photo.proofUrl;
 
   const toPercentCoords = (clientX: number, clientY: number): AnnotationPoint | null => {
     const wrap = imageWrapRef.current;
@@ -306,7 +297,6 @@ export function Lightbox({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
 
-    // Anchor floating comment box near the top-right or end of the drawn area
     const lastStroke = draftStrokes[draftStrokes.length - 1];
     if (lastStroke && lastStroke.length > 0) {
       let maxX = 0;
@@ -377,105 +367,133 @@ export function Lightbox({
 
   return (
     <div
-      className={styles.overlay}
+      className="fixed inset-0 z-50 flex flex-col bg-zinc-950/95 text-zinc-50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={`Viewing ${photo.originalFilename}`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <header className={styles.topbar}>
-        <div className={styles.topLeft}>
-          <span className={styles.counter}>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950 px-5 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Badge variant="outline" className="border-zinc-700 font-mono text-xs text-zinc-300">
             {activeIndex + 1} / {photos.length}
+          </Badge>
+          <span className="truncate font-mono text-sm text-zinc-100">
+            {photo.originalFilename}
           </span>
-          <span className={styles.filename}>{photo.originalFilename}</span>
           {mode !== 'proofing' ? <PhotoApprovalBadge status={photo.approvalStatus} /> : null}
         </div>
 
-        <div className={styles.topActions}>
+        <div className="flex flex-wrap items-center gap-2">
           {canMarkup ? (
-            <div className={styles.toolGroup} role="group" aria-label="Markup tool">
+            <div
+              className="inline-flex overflow-hidden rounded-md border border-zinc-700"
+              role="group"
+              aria-label="Markup tool"
+            >
               <button
                 type="button"
-                className={`${styles.toolBtn} ${tool === 'pen' ? styles.toolBtnActive : ''}`}
                 onClick={() => setTool('pen')}
-                title="Draw freehand area on photo"
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 border-r border-zinc-700 px-3 text-xs font-medium transition-colors',
+                  tool === 'pen'
+                    ? 'bg-amber-500 text-zinc-950'
+                    : 'text-zinc-200 hover:bg-zinc-800',
+                )}
               >
-                <PenTool size={14} /> Pen Tool
+                <PenTool className="size-3.5" /> Pen Tool
               </button>
               <button
                 type="button"
-                className={`${styles.toolBtn} ${tool === 'pin' ? styles.toolBtnActive : ''}`}
                 onClick={() => setTool('pin')}
-                title="Click anywhere to drop a pin"
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 px-3 text-xs font-medium transition-colors',
+                  tool === 'pin'
+                    ? 'bg-amber-500 text-zinc-950'
+                    : 'text-zinc-200 hover:bg-zinc-800',
+                )}
               >
-                <MapPin size={14} /> Pin
+                <MapPin className="size-3.5" /> Pin
               </button>
             </div>
           ) : null}
 
           {displayedAnnotations.length > 0 ? (
-            <button
-              type="button"
-              className={styles.iconBtn}
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 hover:text-white"
               onClick={() => setShowFloatingBoxes((prev) => !prev)}
             >
-              {showFloatingBoxes ? <EyeOff size={14} /> : <Eye size={14} />}
-              {showFloatingBoxes ? 'Hide Boxes' : `Show Boxes (${displayedAnnotations.length})`}
-            </button>
+              {showFloatingBoxes ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+              {showFloatingBoxes
+                ? 'Hide Boxes'
+                : `Show Boxes (${displayedAnnotations.length})`}
+            </Button>
           ) : null}
 
           {mode === 'proofing' && canSelect && onToggleSelect ? (
-            <button
-              type="button"
-              className={`${styles.iconBtn} ${photo.isSelected ? styles.iconBtnActive : ''}`}
+            <Button
+              size="sm"
+              variant={photo.isSelected ? 'secondary' : 'outline'}
+              className={cn(
+                !photo.isSelected &&
+                  'border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 hover:text-white',
+              )}
               onClick={() => onToggleSelect(photo)}
             >
-              <Check size={15} />
+              <Check className="size-3.5" />
               {photo.isSelected ? 'Selected' : 'Select'} ({selectedCount}/{maxSelections})
-            </button>
+            </Button>
           ) : null}
 
           {mode !== 'proofing' && versions.length >= 2 && compareBaseVersion ? (
-            <button
-              type="button"
-              className={`${styles.iconBtn} ${compareEnabled ? styles.iconBtnActive : ''}`}
+            <Button
+              size="sm"
+              variant={compareEnabled ? 'secondary' : 'outline'}
+              className={cn(
+                !compareEnabled &&
+                  'border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 hover:text-white',
+              )}
               onClick={() => setCompareEnabled((prev) => !prev)}
             >
-              <Columns2 size={15} />
+              <Columns2 className="size-3.5" />
               {compareEnabled
                 ? 'Exit Compare'
                 : `Compare v${compareBaseVersion.versionNumber} / v${activeVersion?.versionNumber}`}
-            </button>
+            </Button>
           ) : null}
 
-          <button
-            type="button"
-            className={styles.iconBtn}
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 hover:text-white"
             onClick={onClose}
-            aria-label="Close lightbox"
           >
-            <X size={16} />
-            Close
-          </button>
+            <X className="size-4" /> Close
+          </Button>
         </div>
       </header>
 
-      <div className={styles.workspace}>
-        <div className={styles.stage}>
-          <button
-            type="button"
-            className={`${styles.navArrow} ${styles.prevArrow}`}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_340px]">
+        <div className="relative flex min-h-0 select-none items-center justify-center overflow-hidden px-12 py-4">
+          <Button
+            size="icon"
+            variant="outline"
+            className="absolute left-3 top-1/2 z-20 -translate-y-1/2 rounded-full border-zinc-700 bg-zinc-900/90 text-zinc-100 hover:bg-zinc-800"
             disabled={activeIndex <= 0}
             onClick={() => onChangeIndex(activeIndex - 1)}
             aria-label="Previous photo"
           >
-            <ChevronLeft size={20} />
-          </button>
+            <ChevronLeft className="size-5" />
+          </Button>
 
           <div
             ref={imageWrapRef}
-            className={`${styles.imageWrap} ${canMarkup ? styles.annotatable : ''}`}
+            className={cn(
+              'relative inline-block max-h-full max-w-full leading-none',
+              canMarkup && 'cursor-crosshair touch-none',
+            )}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -483,7 +501,7 @@ export function Lightbox({
             <img
               src={displaySrc}
               alt={photo.originalFilename}
-              className={styles.image}
+              className="pointer-events-none max-h-[calc(100vh-150px)] w-auto max-w-full select-none object-contain"
               draggable={false}
             />
 
@@ -492,15 +510,15 @@ export function Lightbox({
                 <img
                   src={compareBaseVersion.reviewUrl}
                   alt={`Version ${compareBaseVersion.versionNumber}`}
-                  className={styles.compareBase}
+                  className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain"
                   style={{ clipPath: `inset(0 ${100 - comparePercent}% 0 0)` }}
                   draggable={false}
                 />
                 <div
-                  className={styles.compareDivider}
+                  className="pointer-events-none absolute inset-y-0 w-0.5 bg-white shadow"
                   style={{ left: `${comparePercent}%` }}
                 >
-                  <span className={styles.compareHandle}>
+                  <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-white/50 bg-zinc-950 px-2.5 py-0.5 font-mono text-[11px] text-white">
                     v{compareBaseVersion.versionNumber} | v{activeVersion?.versionNumber}
                   </span>
                 </div>
@@ -510,14 +528,14 @@ export function Lightbox({
                   max={100}
                   value={comparePercent}
                   onChange={(e) => setComparePercent(Number(e.target.value))}
-                  className={styles.compareSliderInput}
+                  className="absolute inset-0 z-10 h-full w-full cursor-ew-resize opacity-0"
                   aria-label="Before and after version comparison slider"
                 />
               </>
             ) : (
               <>
                 <svg
-                  className={styles.svgOverlay}
+                  className="pointer-events-none absolute inset-0 z-10 h-full w-full"
                   viewBox="0 0 100 100"
                   preserveAspectRatio="none"
                 >
@@ -529,14 +547,27 @@ export function Lightbox({
                         <g key={`${ann.id}-${sIdx}`}>
                           <path
                             d={d}
-                            className={styles.strokeHalo}
+                            fill="none"
+                            stroke="rgba(20,20,19,0.75)"
+                            strokeWidth="5.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
                             vectorEffect="non-scaling-stroke"
                           />
                           <path
                             d={d}
-                            className={`${styles.strokeLine} ${
-                              isActive ? styles.strokeLineActive : ''
-                            } ${ann.resolved ? styles.strokeLineResolved : ''}`}
+                            fill="none"
+                            stroke={
+                              ann.resolved
+                                ? '#34d399'
+                                : isActive
+                                  ? '#fbbf24'
+                                  : '#f59e0b'
+                            }
+                            strokeWidth={isActive ? '4' : '3'}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            opacity={ann.resolved ? 0.65 : 1}
                             vectorEffect="non-scaling-stroke"
                           />
                         </g>
@@ -550,12 +581,20 @@ export function Lightbox({
                       <g key={`draft-${idx}`}>
                         <path
                           d={d}
-                          className={styles.strokeHalo}
+                          fill="none"
+                          stroke="rgba(20,20,19,0.75)"
+                          strokeWidth="5.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
                           vectorEffect="non-scaling-stroke"
                         />
                         <path
                           d={d}
-                          className={`${styles.strokeLine} ${styles.strokeLineActive}`}
+                          fill="none"
+                          stroke="#fbbf24"
+                          strokeWidth="4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
                           vectorEffect="non-scaling-stroke"
                         />
                       </g>
@@ -571,9 +610,11 @@ export function Lightbox({
                         type="button"
                         data-markup-ui="true"
                         style={{ left: `${ann.xPercent}%`, top: `${ann.yPercent}%` }}
-                        className={`${styles.pin} ${ann.resolved ? styles.pinResolved : ''} ${
-                          isActive ? styles.pinActive : ''
-                        }`}
+                        className={cn(
+                          'absolute z-20 inline-flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white font-mono text-xs font-bold text-white shadow-md transition-transform hover:scale-110',
+                          ann.resolved ? 'bg-emerald-600' : 'bg-amber-600',
+                          isActive && 'scale-125 ring-2 ring-white',
+                        )}
                         onClick={(e) => {
                           e.stopPropagation();
                           setActiveAnnotationId(isActive ? null : ann.id);
@@ -588,15 +629,16 @@ export function Lightbox({
                         <div
                           data-markup-ui="true"
                           style={computeFloatingBoxStyle(ann.xPercent, ann.yPercent)}
-                          className={`${styles.floatingBox} ${
-                            isActive ? styles.floatingBoxActive : ''
-                          }`}
+                          className={cn(
+                            'absolute z-20 flex w-60 select-text flex-col gap-1.5 rounded-md border bg-zinc-900/95 p-2.5 text-zinc-50 shadow-xl backdrop-blur-md',
+                            isActive ? 'z-30 border-amber-400' : 'border-zinc-700',
+                          )}
                           onClick={(e) => {
                             e.stopPropagation();
                             setActiveAnnotationId(ann.id);
                           }}
                         >
-                          <div className={styles.floatingBoxHeader}>
+                          <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-zinc-400">
                             <span>
                               #{idx + 1} ·{' '}
                               {ann.revisionRound === 0
@@ -604,11 +646,11 @@ export function Lightbox({
                                 : `Round ${ann.revisionRound}`}
                               {ann.resolved ? ' · Resolved' : ''}
                             </span>
-                            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                            <div className="flex items-center gap-2">
                               {mode === 'admin-review' && onToggleResolveAnnotation ? (
                                 <button
                                   type="button"
-                                  className={styles.pinActionLink}
+                                  className="underline hover:text-white"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     void onToggleResolveAnnotation(ann.id, !ann.resolved);
@@ -620,19 +662,21 @@ export function Lightbox({
                               {canDeleteAnn(ann) ? (
                                 <button
                                   type="button"
-                                  className={styles.pinActionLink}
+                                  className="hover:text-red-400"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     void onDeleteAnnotation!(ann.id);
                                   }}
                                   aria-label="Delete comment"
                                 >
-                                  <Trash2 size={12} />
+                                  <Trash2 className="size-3" />
                                 </button>
                               ) : null}
                             </div>
                           </div>
-                          <p className={styles.floatingBoxText}>{ann.comment}</p>
+                          <p className="text-xs leading-relaxed text-zinc-100 break-words">
+                            {ann.comment}
+                          </p>
                         </div>
                       ) : null}
                     </div>
@@ -643,7 +687,7 @@ export function Lightbox({
                   <>
                     <span
                       data-markup-ui="true"
-                      className={`${styles.pin} ${styles.pinDraft}`}
+                      className="absolute z-20 inline-flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-zinc-900 bg-white font-mono text-xs font-bold text-zinc-950 shadow-md"
                       style={{ left: `${draftAnchor.x}%`, top: `${draftAnchor.y}%` }}
                     >
                       +
@@ -651,23 +695,23 @@ export function Lightbox({
                     <div
                       data-markup-ui="true"
                       style={computeFloatingBoxStyle(draftAnchor.x, draftAnchor.y)}
-                      className={`${styles.floatingBox} ${styles.floatingBoxActive}`}
+                      className="absolute z-30 flex w-64 select-text flex-col gap-2 rounded-md border border-amber-400 bg-zinc-900/95 p-3 text-zinc-50 shadow-2xl backdrop-blur-md"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className={styles.floatingBoxHeader}>
+                      <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
                         <span>
                           {draftStrokes.length > 0 ? 'Marked Area Note' : 'New Pin Note'}
                         </span>
                         <button
                           type="button"
-                          className={styles.pinActionLink}
+                          className="underline hover:text-white"
                           onClick={handleDiscardDraft}
                         >
                           Discard
                         </button>
                       </div>
-                      <textarea
-                        className={styles.floatingInput}
+                      <Textarea
+                        className="min-h-16 border-zinc-700 bg-zinc-950 text-xs text-zinc-100 placeholder:text-zinc-500"
                         placeholder="Add comment for this marked area…"
                         value={draftComment}
                         onChange={(e) => setDraftComment(e.target.value)}
@@ -679,18 +723,23 @@ export function Lightbox({
                         }}
                         autoFocus
                       />
-                      <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end' }}>
-                        <Button size="sm" variant="ghost" onClick={handleDiscardDraft}>
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                          onClick={handleDiscardDraft}
+                        >
                           Cancel
                         </Button>
                         <Button
                           size="sm"
                           variant="secondary"
-                          loading={submittingMarkup}
-                          disabled={!draftComment.trim()}
+                          className="h-7 text-xs"
+                          disabled={!draftComment.trim() || submittingMarkup}
                           onClick={handleSaveMarkup}
                         >
-                          Save
+                          {submittingMarkup ? 'Saving…' : 'Save'}
                         </Button>
                       </div>
                     </div>
@@ -700,31 +749,34 @@ export function Lightbox({
             )}
           </div>
 
-          <button
-            type="button"
-            className={`${styles.navArrow} ${styles.nextArrow}`}
+          <Button
+            size="icon"
+            variant="outline"
+            className="absolute right-3 top-1/2 z-20 -translate-y-1/2 rounded-full border-zinc-700 bg-zinc-900/90 text-zinc-100 hover:bg-zinc-800"
             disabled={activeIndex >= photos.length - 1}
             onClick={() => onChangeIndex(activeIndex + 1)}
             aria-label="Next photo"
           >
-            <ChevronRight size={20} />
-          </button>
+            <ChevronRight className="size-5" />
+          </Button>
         </div>
 
-        <aside className={styles.sidebar}>
+        <aside className="flex flex-col gap-4 overflow-y-auto border-t border-zinc-800 bg-zinc-900 p-5 lg:border-l lg:border-t-0">
           {mode === 'proofing' ? (
             <>
-              <div className={styles.sideSection}>
-                <span className={styles.sideLabel}>Selection & Area Markup</span>
+              <div className="space-y-2">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                  Selection & Area Markup
+                </span>
                 {photo.isSelected ? (
-                  <p style={{ fontSize: '0.84rem', color: 'rgba(250,249,247,0.86)' }}>
+                  <p className="text-xs leading-relaxed text-zinc-300">
                     {canSelect
                       ? 'Selected! Draw directly on the photo with the Pen Tool or switch to Pin to attach floating comment boxes.'
                       : 'Included in your final selection.'}
                   </p>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    <p style={{ fontSize: '0.84rem', color: 'rgba(250,249,247,0.68)' }}>
+                  <div className="space-y-2">
+                    <p className="text-xs leading-relaxed text-zinc-400">
                       Select this photo first to draw with the Pen Tool and leave area comments.
                     </p>
                     {canSelect && onToggleSelect ? (
@@ -734,20 +786,23 @@ export function Lightbox({
                         disabled={selectedCount >= maxSelections}
                         onClick={() => onToggleSelect(photo)}
                       >
-                        <Check size={14} /> Select Photo to Comment
+                        <Check className="size-3.5" /> Select Photo to Comment
                       </Button>
                     ) : null}
                   </div>
                 )}
               </div>
 
-              <div className={styles.sideSection}>
-                <label htmlFor="lightbox-note" className={styles.sideLabel}>
+              <div className="space-y-2">
+                <label
+                  htmlFor="lightbox-note"
+                  className="font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                >
                   General Photo Note
                 </label>
-                <textarea
+                <Textarea
                   id="lightbox-note"
-                  className={styles.noteInput}
+                  className="min-h-20 border-zinc-700 bg-zinc-950 text-sm text-zinc-100 placeholder:text-zinc-500"
                   placeholder="Optional overall note (e.g., crop 4x5, black & white)…"
                   value={noteDraft}
                   disabled={!canSelect || !photo.isSelected}
@@ -757,10 +812,10 @@ export function Lightbox({
                   <Button
                     size="sm"
                     variant="secondary"
-                    loading={savingNote}
+                    disabled={savingNote}
                     onClick={handleSaveNote}
                   >
-                    Save General Note
+                    {savingNote ? 'Saving…' : 'Save General Note'}
                   </Button>
                 ) : null}
               </div>
@@ -768,48 +823,63 @@ export function Lightbox({
           ) : (
             <>
               {versions.length > 0 ? (
-                <div className={styles.sideSection}>
-                  <span className={styles.sideLabel}>Edited Versions</span>
-                  <div className={styles.versionTabs}>
+                <div className="space-y-2">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                    Edited Versions
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
                     {versions.map((ver) => (
-                      <button
+                      <Button
                         key={ver.id}
-                        type="button"
-                        className={`${styles.versionTab} ${
-                          activeVersion?.id === ver.id ? styles.versionTabActive : ''
-                        }`}
+                        size="sm"
+                        variant={activeVersion?.id === ver.id ? 'secondary' : 'outline'}
+                        className={cn(
+                          'h-7 font-mono text-xs',
+                          activeVersion?.id !== ver.id &&
+                            'border-zinc-700 bg-zinc-950 text-zinc-300 hover:bg-zinc-800',
+                        )}
                         onClick={() => {
                           setSelectedVersionId(ver.id);
                           setCompareEnabled(false);
                         }}
                       >
                         v{ver.versionNumber}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 </div>
               ) : null}
 
               {canApprove && onSetApproval ? (
-                <div className={styles.sideSection}>
-                  <span className={styles.sideLabel}>Photo Decision</span>
-                  <div className={styles.approvalRow}>
+                <div className="space-y-2">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                    Photo Decision
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
                     <Button
                       size="sm"
                       variant={
-                        photo.approvalStatus === 'APPROVED' ? 'primary' : 'secondary'
+                        photo.approvalStatus === 'APPROVED' ? 'secondary' : 'outline'
                       }
+                      className={cn(
+                        photo.approvalStatus !== 'APPROVED' &&
+                          'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800',
+                      )}
                       onClick={() => onSetApproval(photo.id, 'APPROVED')}
                     >
-                      <Check size={14} /> Approve
+                      <Check className="size-3.5" /> Approve
                     </Button>
                     <Button
                       size="sm"
                       variant={
                         photo.approvalStatus === 'CHANGES_REQUESTED'
-                          ? 'danger'
-                          : 'secondary'
+                          ? 'destructive'
+                          : 'outline'
                       }
+                      className={cn(
+                        photo.approvalStatus !== 'CHANGES_REQUESTED' &&
+                          'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800',
+                      )}
                       disabled={!canAnnotate}
                       onClick={() => onSetApproval(photo.id, 'CHANGES_REQUESTED')}
                     >
@@ -820,34 +890,41 @@ export function Lightbox({
               ) : null}
 
               {canMarkup ? (
-                <div className={styles.sideSection}>
-                  <span className={styles.sideLabel}>Area Markup</span>
-                  <p style={{ fontSize: '0.8rem', color: 'rgba(250,249,247,0.72)' }}>
-                    Draw directly on the photo with the <strong>Pen Tool</strong> or click with <strong>Pin</strong> to open a floating comment box.
+                <div className="space-y-1">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                    Area Markup
+                  </span>
+                  <p className="text-xs leading-relaxed text-zinc-400">
+                    Draw directly on the photo with the{' '}
+                    <strong className="text-zinc-200">Pen Tool</strong> or click with{' '}
+                    <strong className="text-zinc-200">Pin</strong> to open a floating comment box.
                   </p>
                 </div>
               ) : null}
             </>
           )}
 
-          <div className={styles.sideSection}>
-            <span className={styles.sideLabel}>
+          <div className="space-y-2">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
               Area Comments ({displayedAnnotations.length})
             </span>
             {displayedAnnotations.length > 0 ? (
-              <div className={styles.pinList}>
+              <div className="flex flex-col gap-2">
                 {displayedAnnotations.map((ann, idx) => (
                   <div
                     key={ann.id}
-                    className={`${styles.pinItem} ${
-                      activeAnnotationId === ann.id ? styles.pinItemActive : ''
-                    }`}
+                    className={cn(
+                      'cursor-pointer rounded-md border p-2.5 transition-colors',
+                      activeAnnotationId === ann.id
+                        ? 'border-amber-400 bg-amber-500/10'
+                        : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-600',
+                    )}
                     onClick={() => {
                       setActiveAnnotationId(ann.id);
                       setShowFloatingBoxes(true);
                     }}
                   >
-                    <div className={styles.pinItemHeader}>
+                    <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-zinc-400">
                       <span>
                         #{idx + 1} ·{' '}
                         {ann.revisionRound === 0
@@ -855,11 +932,11 @@ export function Lightbox({
                           : `Round ${ann.revisionRound}`}
                         {ann.strokes && ann.strokes.length > 0 ? ' · Pen Mark' : ''}
                       </span>
-                      <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <div className="flex items-center gap-2">
                         {mode === 'admin-review' && onToggleResolveAnnotation ? (
                           <button
                             type="button"
-                            className={styles.pinActionLink}
+                            className="underline hover:text-white"
                             onClick={(e) => {
                               e.stopPropagation();
                               void onToggleResolveAnnotation(ann.id, !ann.resolved);
@@ -873,30 +950,30 @@ export function Lightbox({
                         {canDeleteAnn(ann) ? (
                           <button
                             type="button"
-                            className={styles.pinActionLink}
+                            className="hover:text-red-400"
                             onClick={(e) => {
                               e.stopPropagation();
                               void onDeleteAnnotation!(ann.id);
                             }}
                             aria-label="Delete annotation"
                           >
-                            <Trash2 size={12} />
+                            <Trash2 className="size-3" />
                           </button>
                         ) : null}
                       </div>
                     </div>
-                    <p className={styles.pinComment}>{ann.comment}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-zinc-100">
+                      {ann.comment}
+                    </p>
                   </div>
                 ))}
               </div>
             ) : (
-              <p style={{ fontSize: '0.8125rem', color: 'rgba(250,249,247,0.5)' }}>
-                No marked areas yet.
-              </p>
+              <p className="text-xs text-zinc-500">No marked areas yet.</p>
             )}
           </div>
 
-          <div className={styles.shortcuts}>
+          <div className="mt-auto border-t border-zinc-800 pt-3 font-mono text-[11px] text-zinc-500">
             ← / → Navigate · {mode === 'proofing' ? 'Space Select · ' : ''}Esc Cancel/Close
           </div>
         </aside>
