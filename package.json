@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:pages": "npm run build && wrangler pages dev dist",
+    "dev:pages": "npm run build && wrangler pages dev dist --r2 BUCKET",
     "build": "tsc --noEmit && tsc -p functions/tsconfig.json --noEmit && vite build",
     "typecheck": "tsc --noEmit && tsc -p functions/tsconfig.json --noEmit",
     "preview": "vite preview",

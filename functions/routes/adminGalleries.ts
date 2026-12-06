@@ -4,7 +4,7 @@ import * as schema from '../db/schema';
 import type { AppEnv } from '../types';
 import { requireAdmin } from '../middleware/auth';
 import { hashPassword } from '../lib/crypto';
-import { buildR2Key, presignR2Put } from '../lib/r2';
+import { buildR2Key, deleteStorageObject, presignR2Put } from '../lib/r2';
 import { runInBackground } from '../lib/background';
 import { hydrateGalleryPhotos, parseWatermarkConfig, toGalleryDTO } from '../lib/galleryMapper';
 import {
@@ -430,7 +430,7 @@ adminGalleryRoutes.delete('/:id', async (c) => {
   if (keysToDelete.length > 0) {
     runInBackground(
       c,
-      Promise.allSettled(keysToDelete.map((key) => c.env.BUCKET.delete(key))),
+      Promise.allSettled(keysToDelete.map((key) => deleteStorageObject(c.env, key))),
     );
   }
 
@@ -565,7 +565,7 @@ adminGalleryRoutes.delete('/:id/photos/:photoId', async (c) => {
 
   runInBackground(
     c,
-    Promise.allSettled(keys.map((key) => c.env.BUCKET.delete(key))),
+    Promise.allSettled(keys.map((key) => deleteStorageObject(c.env, key))),
   );
 
   return c.json({ ok: true });

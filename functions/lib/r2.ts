@@ -4,23 +4,62 @@ import { getJwtSecret, signJwt, verifyJwt } from './crypto';
 
 const DEFAULT_URL_TTL_SECONDS = 900; // 15 minutes
 
-function hasS3PresignCredentials(env: Env): boolean {
-  return Boolean(
-    env.R2_ACCOUNT_ID?.trim() &&
-      env.R2_ACCESS_KEY_ID?.trim() &&
-      env.R2_SECRET_ACCESS_KEY?.trim() &&
-      env.R2_BUCKET_NAME?.trim(),
-  );
+interface S3Config {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
 }
 
-function buildS3ObjectUrl(env: Env, key: string): string {
-  const accountId = env.R2_ACCOUNT_ID!.trim();
-  const bucket = env.R2_BUCKET_NAME!.trim();
+function inferRegion(endpoint: string, explicitRegion?: string): string {
+  if (explicitRegion?.trim()) return explicitRegion.trim();
+  const b2Match = endpoint.match(/s3\.([a-z0-9-]+)\.backblazeb2\.com/i);
+  if (b2Match?.[1]) return b2Match[1];
+  if (endpoint.includes('r2.cloudflarestorage.com')) return 'auto';
+  return 'us-east-1';
+}
+
+function resolveS3Config(env: Env): S3Config | null {
+  const endpoint =
+    env.S3_ENDPOINT?.trim().replace(/\/+$/, '') ||
+    (env.R2_ACCOUNT_ID?.trim()
+      ? `https://${env.R2_ACCOUNT_ID.trim()}.r2.cloudflarestorage.com`
+      : '');
+  const bucket = env.S3_BUCKET_NAME?.trim() || env.R2_BUCKET_NAME?.trim() || '';
+  const accessKeyId =
+    env.S3_ACCESS_KEY_ID?.trim() || env.R2_ACCESS_KEY_ID?.trim() || '';
+  const secretAccessKey =
+    env.S3_SECRET_ACCESS_KEY?.trim() || env.R2_SECRET_ACCESS_KEY?.trim() || '';
+
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
+    return null;
+  }
+
+  return {
+    endpoint,
+    region: inferRegion(endpoint, env.S3_REGION),
+    bucket,
+    accessKeyId,
+    secretAccessKey,
+  };
+}
+
+function buildS3ObjectUrl(cfg: S3Config, key: string): string {
   const encodedKey = key
     .split('/')
     .map((segment) => encodeURIComponent(segment))
     .join('/');
-  return `https://${accountId}.r2.cloudflarestorage.com/${bucket}/${encodedKey}`;
+  return `${cfg.endpoint}/${encodeURIComponent(cfg.bucket)}/${encodedKey}`;
+}
+
+function createAwsClient(cfg: S3Config): AwsClient {
+  return new AwsClient({
+    accessKeyId: cfg.accessKeyId,
+    secretAccessKey: cfg.secretAccessKey,
+    service: 's3',
+    region: cfg.region,
+  });
 }
 
 export interface LocalR2TokenPayload {
@@ -37,15 +76,10 @@ export async function presignR2Put(
   contentType: string,
   ttlSeconds = DEFAULT_URL_TTL_SECONDS,
 ): Promise<{ uploadUrl: string; headers: Record<string, string> }> {
-  if (hasS3PresignCredentials(env)) {
-    const aws = new AwsClient({
-      accessKeyId: env.R2_ACCESS_KEY_ID!.trim(),
-      secretAccessKey: env.R2_SECRET_ACCESS_KEY!.trim(),
-      service: 's3',
-      region: 'auto',
-    });
-
-    const url = new URL(buildS3ObjectUrl(env, key));
+  const cfg = resolveS3Config(env);
+  if (cfg) {
+    const aws = createAwsClient(cfg);
+    const url = new URL(buildS3ObjectUrl(cfg, key));
     url.searchParams.set('X-Amz-Expires', String(ttlSeconds));
 
     const signed = await aws.sign(
@@ -94,15 +128,10 @@ export async function presignR2Get(
   const ttlSeconds = options?.ttlSeconds ?? DEFAULT_URL_TTL_SECONDS;
   const downloadFilename = options?.downloadFilename;
 
-  if (hasS3PresignCredentials(env)) {
-    const aws = new AwsClient({
-      accessKeyId: env.R2_ACCESS_KEY_ID!.trim(),
-      secretAccessKey: env.R2_SECRET_ACCESS_KEY!.trim(),
-      service: 's3',
-      region: 'auto',
-    });
-
-    const url = new URL(buildS3ObjectUrl(env, key));
+  const cfg = resolveS3Config(env);
+  if (cfg) {
+    const aws = createAwsClient(cfg);
+    const url = new URL(buildS3ObjectUrl(cfg, key));
     url.searchParams.set('X-Amz-Expires', String(ttlSeconds));
     if (downloadFilename) {
       const safeName = downloadFilename.replace(/["\\]/g, '_');
@@ -133,6 +162,19 @@ export async function presignR2Get(
     ttlSeconds,
   );
   return `${origin}/api/r2-local?token=${encodeURIComponent(token)}`;
+}
+
+export async function deleteStorageObject(env: Env, key: string): Promise<void> {
+  const cfg = resolveS3Config(env);
+  if (cfg) {
+    const aws = createAwsClient(cfg);
+    const url = buildS3ObjectUrl(cfg, key);
+    await aws.fetch(url, { method: 'DELETE' });
+    return;
+  }
+  if (env.BUCKET) {
+    await env.BUCKET.delete(key);
+  }
 }
 
 export async function verifyLocalR2Token(

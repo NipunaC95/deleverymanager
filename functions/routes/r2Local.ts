@@ -14,6 +14,10 @@ r2LocalRoutes.put('/', async (c) => {
     return c.json({ error: 'Invalid or expired upload token' }, 403);
   }
 
+  if (!c.env.BUCKET) {
+    return c.json({ error: 'Local R2 binding is not configured' }, 500);
+  }
+
   const contentType =
     c.req.header('Content-Type') ?? payload.contentType ?? 'application/octet-stream';
   const body = await c.req.arrayBuffer();
@@ -35,6 +39,10 @@ r2LocalRoutes.get('/', async (c) => {
   const payload = await verifyLocalR2Token(c.env, token);
   if (!payload || payload.op !== 'get') {
     return c.json({ error: 'Invalid or expired asset token' }, 403);
+  }
+
+  if (!c.env.BUCKET) {
+    return c.json({ error: 'Local R2 binding is not configured' }, 500);
   }
 
   const object = await c.env.BUCKET.get(payload.key);

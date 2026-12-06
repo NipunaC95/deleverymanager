@@ -41,22 +41,21 @@ Production-ready freelance photo proofing, retouching review, and final delivery
    ```bash
    cp .dev.vars.example .dev.vars
    ```
-   Edit `.dev.vars` and set `JWT_SECRET`. (When `R2_ACCESS_KEY_ID` is omitted locally, `/api/r2-local` automatically proxies signed upload/download tokens to your local Wrangler R2 binding.)
+   Edit `.dev.vars` and set `JWT_SECRET`. (When `S3_ENDPOINT`/`S3_ACCESS_KEY_ID` are omitted locally, `/api/r2-local` automatically proxies signed upload/download tokens to Wrangler's local `--r2 BUCKET` emulator.)
 
 3. **Apply local D1 SQL migrations:**
    ```bash
    npx wrangler d1 migrations apply delivery_manager_db --local
    ```
 
-4. **Build and run locally with Cloudflare Pages + D1 + R2 bindings:**
+4. **Build and run locally with Cloudflare Pages + D1 + local R2 emulator:**
    ```bash
-   npm run build
-   npx wrangler pages dev dist
+   npm run dev:pages
    ```
    Or run hot-reloading Vite alongside Wrangler Pages Functions:
    ```bash
-   # Terminal 1: API + local D1/R2 on port 8788
-   npx wrangler pages dev dist --port 8788
+   # Terminal 1: API + local D1/R2 emulator on port 8788
+   npx wrangler pages dev dist --port 8788 --r2 BUCKET
 
    # Terminal 2: Vite frontend dev server on port 5173 (proxies /api -> 8788)
    npm run dev
@@ -64,28 +63,21 @@ Production-ready freelance photo proofing, retouching review, and final delivery
 
 ---
 
-## Deploying to Cloudflare Free Tier
+## Deploying to Cloudflare Free Tier (Without a Credit Card)
 
-1. **Create your D1 database and R2 bucket:**
+Cloudflare Pages + Cloudflare D1 are free with **no credit card required**. If you prefer not to add a payment method to enable Cloudflare R2, use **Backblaze B2** (10 GB free, no card required for private buckets) or **Supabase Storage** (1 GB free, S3-compatible, no card required) via the built-in `S3_*` presigned URL config:
+
+1. **Create your D1 database:**
    ```bash
    npx wrangler d1 create delivery_manager_db
-   npx wrangler r2 bucket create delivery-manager-assets
    ```
    Copy the returned `database_id` into `wrangler.toml` under `[[d1_databases]]`.
 
-2. **Configure R2 Bucket CORS (Required for direct browser-to-R2 presigned uploads & client ZIP downloads):**
-   In the Cloudflare Dashboard → **R2 → `delivery-manager-assets` → Settings → CORS Policy**, add:
-   ```json
-   [
-     {
-       "AllowedOrigins": ["https://your-project.pages.dev"],
-       "AllowedMethods": ["GET", "PUT", "HEAD"],
-       "AllowedHeaders": ["Content-Type"],
-       "ExposeHeaders": ["ETag"],
-       "MaxAgeSeconds": 3600
-     }
-   ]
-   ```
+2. **Create a free private bucket (Backblaze B2 recommended — 10 GB free, no card):**
+   - Sign up at Backblaze B2, create a **Private** bucket (e.g. `atelier-proof-assets`), and note its **Endpoint** (e.g. `https://s3.us-west-004.backblazeb2.com`).
+   - Create an **Application Key** scoped to that bucket (`Read and Write`), and copy `keyID` (`S3_ACCESS_KEY_ID`) and `applicationKey` (`S3_SECRET_ACCESS_KEY`).
+   - Add a **Bucket CORS rule** allowing `GET`, `PUT`, `HEAD` from your `https://<your-project>.pages.dev` origin (or using B2 CLI / S3 CORS XML).
+   *(If using Cloudflare R2 instead, uncomment `[[r2_buckets]]` in `wrangler.toml`, create the bucket, set R2 CORS, and use `R2_*` secrets.)*
 
 3. **Apply D1 migrations to remote production database:**
    ```bash
@@ -93,15 +85,15 @@ Production-ready freelance photo proofing, retouching review, and final delivery
    ```
 
 4. **Create Cloudflare Pages project & configure secrets:**
-   Create an R2 API Token (Object Read & Write) in **Cloudflare Dashboard → R2 → Manage R2 API Tokens**, then set your Pages secrets:
    ```bash
    npx wrangler pages project create atelier-proof --production-branch main
 
    npx wrangler pages secret put JWT_SECRET --project-name atelier-proof
-   npx wrangler pages secret put R2_ACCOUNT_ID --project-name atelier-proof
-   npx wrangler pages secret put R2_ACCESS_KEY_ID --project-name atelier-proof
-   npx wrangler pages secret put R2_SECRET_ACCESS_KEY --project-name atelier-proof
-   npx wrangler pages secret put R2_BUCKET_NAME --project-name atelier-proof
+   npx wrangler pages secret put S3_ENDPOINT --project-name atelier-proof
+   npx wrangler pages secret put S3_REGION --project-name atelier-proof
+   npx wrangler pages secret put S3_BUCKET_NAME --project-name atelier-proof
+   npx wrangler pages secret put S3_ACCESS_KEY_ID --project-name atelier-proof
+   npx wrangler pages secret put S3_SECRET_ACCESS_KEY --project-name atelier-proof
    ```
    *(Optional)* Set `NOTIFICATION_WEBHOOK_URL` as a secret if you want JSON webhook notifications when a client submits selections or revision requests.
 
