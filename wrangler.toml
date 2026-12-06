@@ -6,7 +6,7 @@ pages_build_output_dir = "dist"
 [[d1_databases]]
 binding = "DB"
 database_name = "delivery_manager_db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "0af48c41-6d3c-4225-be16-3171ec9352ce"
 migrations_dir = "migrations"
 
 # Optional: Only needed if you enable Cloudflare R2 (requires a payment method on file).

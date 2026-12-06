@@ -14,7 +14,7 @@
     "db:migrate:local": "yes | wrangler d1 migrations apply delivery_manager_db --local",
     "db:migrate:remote": "yes | wrangler d1 migrations apply delivery_manager_db --remote",
     "secrets:sync": "node scripts/setup.ts secrets",
-    "deploy": "npm run build && wrangler pages deploy dist --project-name atelier-proof"
+    "deploy": "npm run build && wrangler pages deploy dist --project-name atelier-proof --branch main"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",

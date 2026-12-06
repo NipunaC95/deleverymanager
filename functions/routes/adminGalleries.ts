@@ -4,7 +4,7 @@ import * as schema from '../db/schema';
 import type { AppEnv } from '../types';
 import { requireAdmin } from '../middleware/auth';
 import { hashPassword } from '../lib/crypto';
-import { buildR2Key, deleteStorageObject, presignR2Put } from '../lib/r2';
+import { buildR2Key, deleteStorageObject, isStorageConfigured, presignR2Put } from '../lib/r2';
 import { runInBackground } from '../lib/background';
 import { hydrateGalleryPhotos, parseWatermarkConfig, toGalleryDTO } from '../lib/galleryMapper';
 import {
@@ -438,6 +438,16 @@ adminGalleryRoutes.delete('/:id', async (c) => {
 });
 
 adminGalleryRoutes.post('/:id/presign-upload', async (c) => {
+  if (!isStorageConfigured(c.env)) {
+    return c.json(
+      {
+        error:
+          'Object storage is not configured yet. Add S3_ENDPOINT, S3_BUCKET_NAME, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY (e.g. Backblaze B2 or Supabase Storage) in Cloudflare Pages secrets.',
+      },
+      503,
+    );
+  }
+
   const db = c.get('db');
   const origin = getOrigin(c.req.url);
   const id = c.req.param('id');

@@ -69,6 +69,10 @@ export interface LocalR2TokenPayload {
   downloadFilename?: string;
 }
 
+export function isStorageConfigured(env: Env): boolean {
+  return Boolean(resolveS3Config(env) || env.BUCKET);
+}
+
 export async function presignR2Put(
   env: Env,
   origin: string,
