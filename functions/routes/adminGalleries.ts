@@ -640,15 +640,11 @@ adminGalleryRoutes.patch('/:id/annotations/:annotationId', async (c) => {
 
   const body = await c.req.json<{ resolved: boolean }>();
 
-  // Verify annotation belongs to this gallery
+  // Verify annotation belongs to this gallery (supports both selection-phase and version annotations)
   const rows = await db
     .select({ id: schema.annotations.id })
     .from(schema.annotations)
-    .innerJoin(
-      schema.photoVersions,
-      eq(schema.annotations.photoVersionId, schema.photoVersions.id),
-    )
-    .innerJoin(schema.photos, eq(schema.photoVersions.photoId, schema.photos.id))
+    .innerJoin(schema.photos, eq(schema.annotations.photoId, schema.photos.id))
     .where(and(eq(schema.annotations.id, annotationId), eq(schema.photos.galleryId, galleryId)))
     .limit(1);
 

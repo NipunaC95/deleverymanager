@@ -12,7 +12,38 @@ import {
   issueClientCookie,
   readClientSession,
 } from '../middleware/auth';
-import type { FinalDownloadAsset, PhotoApprovalStatus } from '@shared/types';
+import type {
+  AnnotationPoint,
+  FinalDownloadAsset,
+  PhotoApprovalStatus,
+} from '@shared/types';
+
+function sanitizeStrokes(raw: unknown): AnnotationPoint[][] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const cleaned: AnnotationPoint[][] = [];
+  for (const stroke of raw.slice(0, 40)) {
+    if (!Array.isArray(stroke) || stroke.length === 0) continue;
+    const pts: AnnotationPoint[] = [];
+    for (const pt of stroke.slice(0, 400)) {
+      if (
+        pt &&
+        typeof pt === 'object' &&
+        Number.isFinite((pt as AnnotationPoint).x) &&
+        Number.isFinite((pt as AnnotationPoint).y)
+      ) {
+        const x = Number(
+          Math.max(0, Math.min(100, (pt as AnnotationPoint).x)).toFixed(2),
+        );
+        const y = Number(
+          Math.max(0, Math.min(100, (pt as AnnotationPoint).y)).toFixed(2),
+        );
+        pts.push({ x, y });
+      }
+    }
+    if (pts.length > 0) cleaned.push(pts);
+  }
+  return cleaned.length > 0 ? cleaned : null;
+}
 
 export const clientPortalRoutes = new Hono<AppEnv>();
 
@@ -367,6 +398,111 @@ clientPortalRoutes.post('/:slug/photos/:photoId/approval', async (c) => {
   return c.json({ ok: true, approvalStatus: body.approvalStatus });
 });
 
+clientPortalRoutes.post('/:slug/photos/:photoId/annotations', async (c) => {
+  const db = c.get('db');
+  const slug = c.req.param('slug');
+  const photoId = c.req.param('photoId');
+
+  const session = await readClientSession(c, slug);
+  if (!session) {
+    return c.json({ error: 'Gallery access required.' }, 401);
+  }
+
+  const galleryRows = await db
+    .select()
+    .from(schema.galleries)
+    .where(eq(schema.galleries.id, session.galleryId))
+    .limit(1);
+  const gallery = galleryRows[0];
+  if (!gallery) {
+    return c.json({ error: 'Gallery not found.' }, 404);
+  }
+
+  if (isExpired(gallery.expiresAt)) {
+    return c.json({ error: 'This gallery has expired.' }, 403);
+  }
+
+  if (gallery.status !== 'PROOFING') {
+    return c.json({ error: 'Selection comments can only be added while proofing.' }, 403);
+  }
+
+  if (isExpired(gallery.selectionDeadline)) {
+    return c.json({ error: 'The selection deadline has passed.' }, 403);
+  }
+
+  const photoRows = await db
+    .select()
+    .from(schema.photos)
+    .where(and(eq(schema.photos.id, photoId), eq(schema.photos.galleryId, gallery.id)))
+    .limit(1);
+  const photo = photoRows[0];
+  if (!photo) {
+    return c.json({ error: 'Photo not found.' }, 404);
+  }
+
+  if (!photo.isSelected) {
+    return c.json(
+      { error: 'Please select this photo first before adding area comments.' },
+      400,
+    );
+  }
+
+  const body = await c.req.json<{
+    xPercent?: number;
+    yPercent?: number;
+    comment?: string;
+    strokes?: AnnotationPoint[][];
+  }>();
+
+  const xPercent = Number(body.xPercent);
+  const yPercent = Number(body.yPercent);
+  const comment = body.comment?.trim() ?? '';
+  const strokes = sanitizeStrokes(body.strokes);
+
+  if (
+    !Number.isFinite(xPercent) ||
+    !Number.isFinite(yPercent) ||
+    xPercent < 0 ||
+    xPercent > 100 ||
+    yPercent < 0 ||
+    yPercent > 100 ||
+    !comment
+  ) {
+    return c.json({ error: 'Valid coordinates (0-100%) and comment are required.' }, 400);
+  }
+
+  const id = crypto.randomUUID();
+  await db.insert(schema.annotations).values({
+    id,
+    photoId: photo.id,
+    photoVersionId: null,
+    revisionRound: 0,
+    xPercent,
+    yPercent,
+    strokesJson: strokes ? JSON.stringify(strokes) : null,
+    comment,
+    resolved: false,
+  });
+
+  return c.json(
+    {
+      annotation: {
+        id,
+        photoId: photo.id,
+        photoVersionId: null,
+        revisionRound: 0,
+        xPercent,
+        yPercent,
+        strokes,
+        comment,
+        resolved: false,
+        createdAt: new Date().toISOString(),
+      },
+    },
+    201,
+  );
+});
+
 clientPortalRoutes.post('/:slug/versions/:versionId/annotations', async (c) => {
   const db = c.get('db');
   const slug = c.req.param('slug');
@@ -421,11 +557,13 @@ clientPortalRoutes.post('/:slug/versions/:versionId/annotations', async (c) => {
     xPercent?: number;
     yPercent?: number;
     comment?: string;
+    strokes?: AnnotationPoint[][];
   }>();
 
   const xPercent = Number(body.xPercent);
   const yPercent = Number(body.yPercent);
   const comment = body.comment?.trim() ?? '';
+  const strokes = sanitizeStrokes(body.strokes);
 
   if (
     !Number.isFinite(xPercent) ||
@@ -444,10 +582,12 @@ clientPortalRoutes.post('/:slug/versions/:versionId/annotations', async (c) => {
 
   await db.insert(schema.annotations).values({
     id,
+    photoId: version.photoId,
     photoVersionId: version.id,
     revisionRound,
     xPercent,
     yPercent,
+    strokesJson: strokes ? JSON.stringify(strokes) : null,
     comment,
     resolved: false,
   });
@@ -461,10 +601,12 @@ clientPortalRoutes.post('/:slug/versions/:versionId/annotations', async (c) => {
     {
       annotation: {
         id,
+        photoId: version.photoId,
         photoVersionId: version.id,
         revisionRound,
         xPercent,
         yPercent,
+        strokes,
         comment,
         resolved: false,
         createdAt: new Date().toISOString(),
@@ -490,18 +632,17 @@ clientPortalRoutes.delete('/:slug/annotations/:annotationId', async (c) => {
     .where(eq(schema.galleries.id, session.galleryId))
     .limit(1);
   const gallery = galleryRows[0];
-  if (!gallery || gallery.status !== 'IN_REVIEW') {
-    return c.json({ error: 'Cannot remove annotation outside active review.' }, 403);
+  if (!gallery || (gallery.status !== 'IN_REVIEW' && gallery.status !== 'PROOFING')) {
+    return c.json({ error: 'Cannot remove annotation outside proofing or active review.' }, 403);
   }
 
   const rows = await db
-    .select({ id: schema.annotations.id })
+    .select({
+      id: schema.annotations.id,
+      photoVersionId: schema.annotations.photoVersionId,
+    })
     .from(schema.annotations)
-    .innerJoin(
-      schema.photoVersions,
-      eq(schema.annotations.photoVersionId, schema.photoVersions.id),
-    )
-    .innerJoin(schema.photos, eq(schema.photoVersions.photoId, schema.photos.id))
+    .innerJoin(schema.photos, eq(schema.annotations.photoId, schema.photos.id))
     .where(
       and(
         eq(schema.annotations.id, annotationId),
@@ -511,8 +652,13 @@ clientPortalRoutes.delete('/:slug/annotations/:annotationId', async (c) => {
     )
     .limit(1);
 
-  if (rows.length === 0) {
+  const row = rows[0];
+  if (!row) {
     return c.json({ error: 'Annotation not found or already resolved.' }, 404);
+  }
+
+  if (gallery.status === 'PROOFING' && row.photoVersionId !== null) {
+    return c.json({ error: 'Cannot delete version annotations during proofing.' }, 403);
   }
 
   await db.delete(schema.annotations).where(eq(schema.annotations.id, annotationId));

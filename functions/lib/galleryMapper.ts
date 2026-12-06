@@ -6,6 +6,7 @@ import { presignR2Get } from './r2';
 import {
   DEFAULT_WATERMARK_CONFIG,
   type AnnotationDTO,
+  type AnnotationPoint,
   type GalleryDTO,
   type GalleryStatus,
   type PhotoApprovalStatus,
@@ -13,6 +14,16 @@ import {
   type PhotoVersionDTO,
   type WatermarkConfig,
 } from '@shared/types';
+
+function parseStrokes(json: string | null): AnnotationPoint[][] | null {
+  if (!json) return null;
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    return Array.isArray(parsed) ? (parsed as AnnotationPoint[][]) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function parseWatermarkConfig(json: string): WatermarkConfig {
   try {
@@ -48,30 +59,37 @@ export async function hydrateGalleryPhotos(
     .where(inArray(schema.photoVersions.photoId, photoIds))
     .orderBy(asc(schema.photoVersions.versionNumber));
 
-  const versionIds = versionRows.map((v) => v.id);
-  const annotationRows =
-    versionIds.length > 0
-      ? await db
-          .select()
-          .from(schema.annotations)
-          .where(inArray(schema.annotations.photoVersionId, versionIds))
-          .orderBy(asc(schema.annotations.createdAt))
-      : [];
+  const annotationRows = await db
+    .select()
+    .from(schema.annotations)
+    .where(inArray(schema.annotations.photoId, photoIds))
+    .orderBy(asc(schema.annotations.createdAt));
 
   const annotationsByVersion = new Map<string, AnnotationDTO[]>();
+  const annotationsByPhoto = new Map<string, AnnotationDTO[]>();
+
   for (const ann of annotationRows) {
-    const list = annotationsByVersion.get(ann.photoVersionId) ?? [];
-    list.push({
+    const dto: AnnotationDTO = {
       id: ann.id,
+      photoId: ann.photoId,
       photoVersionId: ann.photoVersionId,
       revisionRound: ann.revisionRound,
       xPercent: ann.xPercent,
       yPercent: ann.yPercent,
+      strokes: parseStrokes(ann.strokesJson),
       comment: ann.comment,
       resolved: ann.resolved,
       createdAt: ann.createdAt,
-    });
-    annotationsByVersion.set(ann.photoVersionId, list);
+    };
+    if (ann.photoVersionId) {
+      const list = annotationsByVersion.get(ann.photoVersionId) ?? [];
+      list.push(dto);
+      annotationsByVersion.set(ann.photoVersionId, list);
+    } else {
+      const list = annotationsByPhoto.get(ann.photoId) ?? [];
+      list.push(dto);
+      annotationsByPhoto.set(ann.photoId, list);
+    }
   }
 
   const versionsByPhoto = new Map<string, PhotoVersionDTO[]>();
@@ -116,6 +134,7 @@ export async function hydrateGalleryPhotos(
         sortOrder: p.sortOrder,
         width: p.width,
         height: p.height,
+        annotations: annotationsByPhoto.get(p.id) ?? [],
         versions: versionsByPhoto.get(p.id) ?? [],
       };
     }),
