@@ -13,7 +13,7 @@ const app = new Hono<AppEnv>().basePath('/api');
 app.use('*', attachDb);
 
 app.get('/health', (c) => {
-  return c.json({ ok: true, service: 'atelier-proof', timestamp: new Date().toISOString() });
+  return c.json({ ok: true, service: 'delivery-manager', timestamp: new Date().toISOString() });
 });
 
 app.route('/r2-local', r2LocalRoutes);

@@ -19,7 +19,7 @@ export function HomePage() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <span className={styles.brand}>Atelier Proof</span>
+        <span className={styles.brand}>Delivery Manager</span>
         <Link to="/admin">
           <Button size="sm" variant="secondary">
             Studio Sign In

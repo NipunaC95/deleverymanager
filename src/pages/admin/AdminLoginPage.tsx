@@ -61,7 +61,7 @@ export function AdminLoginPage() {
     return (
       <main className={styles.page}>
         <div className={styles.card}>
-          <span className="eyebrow">Atelier Proof</span>
+          <span className="eyebrow">Delivery Manager</span>
           <p className="muted">Verifying studio session…</p>
         </div>
       </main>

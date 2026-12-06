@@ -45,7 +45,7 @@ export interface WatermarkConfig {
 
 export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
   mode: 'text',
-  text: 'ATELIER PROOF',
+  text: 'DELIVERY MANAGER',
   logoDataUrl: null,
   logoR2Key: null,
   opacity: 0.35,

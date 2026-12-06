@@ -1,4 +1,4 @@
-# Atelier Proof — Freelance Photo Proofing & Delivery
+# Delivery Manager — Freelance Photo Proofing & Delivery
 
 Production-ready freelance photo proofing, retouching review, and final delivery application built 100% on the **Cloudflare Free Tier**.
 

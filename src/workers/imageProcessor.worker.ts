@@ -95,7 +95,7 @@ function drawWatermark(
     return;
   }
 
-  const text = (config.text || 'ATELIER PROOF').trim();
+  const text = (config.text || 'DELIVERY MANAGER').trim();
   const baseFontSize = Math.max(14, Math.round(Math.min(width, height) * 0.045 * scale));
   ctx.font = `600 ${baseFontSize}px "Inter", "Helvetica Neue", Arial, sans-serif`;
   ctx.fillStyle = '#FFFFFF';

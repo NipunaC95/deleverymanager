@@ -142,7 +142,7 @@ export function AdminDashboardPage() {
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <div className={styles.brandGroup}>
-            <span className={styles.brandName}>Atelier Proof</span>
+            <span className={styles.brandName}>Delivery Manager</span>
             <span className="eyebrow">Studio Admin</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>

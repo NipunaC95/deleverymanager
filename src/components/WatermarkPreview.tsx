@@ -65,7 +65,7 @@ export function WatermarkPreview({ config }: { config: WatermarkConfig }) {
           }
         }
       } else {
-        const text = (config.text || 'ATELIER PROOF').trim();
+        const text = (config.text || 'DELIVERY MANAGER').trim();
         const fontSize = Math.max(12, Math.round(Math.min(w, h) * 0.08 * scale));
         ctx.font = `600 ${fontSize}px Inter, sans-serif`;
         ctx.fillStyle = '#FFFFFF';

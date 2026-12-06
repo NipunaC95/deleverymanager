@@ -395,7 +395,7 @@ export function ClientGalleryPage() {
     return (
       <main className={styles.gatePage}>
         <div className={styles.gateCard}>
-          <span className="eyebrow">Atelier Proof</span>
+          <span className="eyebrow">Delivery Manager</span>
           <p className="muted">Loading private client gallery…</p>
         </div>
       </main>
