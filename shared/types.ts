@@ -80,12 +80,19 @@ export interface GalleryDTO {
   selectedCount?: number;
 }
 
+export interface AnnotationPoint {
+  x: number;
+  y: number;
+}
+
 export interface AnnotationDTO {
   id: string;
-  photoVersionId: string;
+  photoId: string;
+  photoVersionId: string | null;
   revisionRound: number;
   xPercent: number;
   yPercent: number;
+  strokes: AnnotationPoint[][] | null;
   comment: string;
   resolved: boolean;
   createdAt: string;
@@ -117,6 +124,7 @@ export interface PhotoDTO {
   sortOrder: number;
   width: number | null;
   height: number | null;
+  annotations: AnnotationDTO[];
   versions: PhotoVersionDTO[];
 }
 
