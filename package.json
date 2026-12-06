@@ -14,6 +14,7 @@
     "db:migrate:local": "yes | wrangler d1 migrations apply delivery_manager_db --local",
     "db:migrate:remote": "yes | wrangler d1 migrations apply delivery_manager_db --remote",
     "secrets:sync": "node scripts/setup.ts secrets",
+    "storage:test": "node scripts/setup.ts test-s3",
     "deploy": "npm run build && wrangler pages deploy dist --project-name atelier-proof --branch main"
   },
   "dependencies": {

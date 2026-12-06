@@ -1,7 +1,9 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execSync, spawnSync } from 'node:child_process';
+import { AwsClient } from 'aws4fetch';
 
 const root = process.cwd();
 const devVarsPath = path.join(root, '.dev.vars');
@@ -115,7 +117,7 @@ function syncSecrets(projectName: string): void {
   }
 
   const payload = JSON.stringify(Object.fromEntries(entries));
-  const tmpFile = path.join(root, '.secrets.tmp.json');
+  const tmpFile = path.join(os.tmpdir(), `atelier-secrets-${process.pid}.json`);
   try {
     fs.writeFileSync(tmpFile, payload, 'utf8');
     console.log(
@@ -132,6 +134,101 @@ function syncSecrets(projectName: string): void {
   }
 }
 
+async function testS3Storage(): Promise<void> {
+  if (!fs.existsSync(devVarsPath)) {
+    console.error('Missing .dev.vars');
+    process.exit(1);
+  }
+  const env = parseEnvFile(fs.readFileSync(devVarsPath, 'utf8'));
+  const endpoint = (env.S3_ENDPOINT ?? '').replace(/\/+$/, '');
+  const region = env.S3_REGION ?? 'us-east-1';
+  const bucket = env.S3_BUCKET_NAME ?? '';
+  const accessKeyId = env.S3_ACCESS_KEY_ID ?? '';
+  const secretAccessKey = env.S3_SECRET_ACCESS_KEY ?? '';
+
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
+    console.error(
+      'Missing S3_ENDPOINT, S3_BUCKET_NAME, S3_ACCESS_KEY_ID, or S3_SECRET_ACCESS_KEY in .dev.vars',
+    );
+    process.exit(1);
+  }
+
+  console.log(`Testing S3 connection -> ${endpoint}/${bucket} (region: ${region})`);
+  const aws = new AwsClient({
+    accessKeyId,
+    secretAccessKey,
+    service: 's3',
+    region,
+  });
+
+  const testKey = `_healthcheck/probe-${Date.now()}.txt`;
+  const objectUrl = `${endpoint}/${encodeURIComponent(bucket)}/${testKey}`;
+
+  // 1. Presign & execute PUT
+  const putUrl = new URL(objectUrl);
+  putUrl.searchParams.set('X-Amz-Expires', '120');
+  const signedPut = await aws.sign(
+    new Request(putUrl.toString(), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/plain' },
+    }),
+    { aws: { signQuery: true } },
+  );
+
+  // 2. Check CORS preflight for browser uploads
+  const preflight = await fetch(signedPut.url, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://atelier-proof.pages.dev',
+      'Access-Control-Request-Method': 'PUT',
+      'Access-Control-Request-Headers': 'content-type',
+    },
+  });
+  const allowOrigin = preflight.headers.get('access-control-allow-origin');
+  const allowMethods = preflight.headers.get('access-control-allow-methods');
+  console.log(
+    `CORS Preflight: HTTP ${preflight.status} | Allow-Origin: ${allowOrigin ?? 'MISSING'} | Allow-Methods: ${allowMethods ?? 'MISSING'}`,
+  );
+
+  const putRes = await fetch(signedPut.url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'text/plain' },
+    body: 'atelier-proof-b2-smoke-test',
+  });
+  if (!putRes.ok) {
+    const body = await putRes.text();
+    console.error(`PUT failed (${putRes.status}): ${body}`);
+    process.exit(1);
+  }
+  console.log(`PUT OK (${putRes.status})`);
+
+  // 3. Presign & execute GET
+  const getUrl = new URL(objectUrl);
+  getUrl.searchParams.set('X-Amz-Expires', '120');
+  const signedGet = await aws.sign(new Request(getUrl.toString(), { method: 'GET' }), {
+    aws: { signQuery: true },
+  });
+  const getRes = await fetch(signedGet.url);
+  const text = await getRes.text();
+  if (!getRes.ok || text !== 'atelier-proof-b2-smoke-test') {
+    console.error(`GET failed (${getRes.status}): ${text}`);
+    process.exit(1);
+  }
+  console.log(`GET OK (${getRes.status}, payload verified)`);
+
+  // 4. Cleanup test object
+  const delRes = await aws.fetch(objectUrl, { method: 'DELETE' });
+  console.log(`DELETE cleanup (${delRes.status})`);
+
+  if (!allowOrigin) {
+    console.warn(
+      'WARNING: CORS Allow-Origin header was missing. Browser uploads from https://atelier-proof.pages.dev may be blocked until B2 Bucket CORS Rules are enabled.',
+    );
+  } else {
+    console.log('Backblaze B2 S3 storage + CORS verified successfully!');
+  }
+}
+
 const cmd = process.argv[2];
 const projectName = process.argv[3] || 'atelier-proof';
 
@@ -141,9 +238,11 @@ if (cmd === 'local') {
   showCredentials();
 } else if (cmd === 'secrets') {
   syncSecrets(projectName);
+} else if (cmd === 'test-s3') {
+  void testS3Storage();
 } else {
   console.log(
-    'Usage: node scripts/setup.ts <local|credentials|secrets> [pages-project-name]',
+    'Usage: node scripts/setup.ts <local|credentials|secrets|test-s3> [pages-project-name]',
   );
   process.exit(1);
 }
