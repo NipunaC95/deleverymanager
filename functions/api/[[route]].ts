@@ -5,6 +5,7 @@ import { attachDb } from '../middleware/auth';
 import { r2LocalRoutes } from '../routes/r2Local';
 import { adminAuthRoutes } from '../routes/adminAuth';
 import { adminGalleryRoutes } from '../routes/adminGalleries';
+import { adminNotificationRoutes } from '../routes/adminNotifications';
 import { clientPortalRoutes } from '../routes/clientPortal';
 
 const app = new Hono<AppEnv>().basePath('/api');
@@ -18,6 +19,7 @@ app.get('/health', (c) => {
 app.route('/r2-local', r2LocalRoutes);
 app.route('/admin', adminAuthRoutes);
 app.route('/admin/galleries', adminGalleryRoutes);
+app.route('/admin/notifications', adminNotificationRoutes);
 app.route('/g', clientPortalRoutes);
 
 app.onError((err, c) => {

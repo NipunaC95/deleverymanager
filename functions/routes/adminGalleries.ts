@@ -60,6 +60,7 @@ adminGalleryRoutes.get('/', async (c) => {
       galleryId: schema.photos.galleryId,
       total: sql<number>`count(*)`,
       selected: sql<number>`sum(case when ${schema.photos.isSelected} = 1 then 1 else 0 end)`,
+      flagged: sql<number>`sum(case when ${schema.photos.approvalStatus} = 'CHANGES_REQUESTED' or exists (select 1 from annotations a where a.photo_id = ${schema.photos.id} and a.resolved = 0) then 1 else 0 end)`,
     })
     .from(schema.photos)
     .where(inArray(schema.photos.galleryId, galleryIds))
@@ -68,7 +69,11 @@ adminGalleryRoutes.get('/', async (c) => {
   const statsMap = new Map(
     statsRows.map((s) => [
       s.galleryId,
-      { total: Number(s.total ?? 0), selected: Number(s.selected ?? 0) },
+      {
+        total: Number(s.total ?? 0),
+        selected: Number(s.selected ?? 0),
+        flagged: Number(s.flagged ?? 0),
+      },
     ]),
   );
 
@@ -93,6 +98,7 @@ adminGalleryRoutes.get('/', async (c) => {
         coverThumbR2Key: coverKey,
         photoCount: counts?.total ?? 0,
         selectedCount: counts?.selected ?? 0,
+        flaggedCount: counts?.flagged ?? 0,
       });
     }),
   );

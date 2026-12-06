@@ -309,7 +309,11 @@ clientPortalRoutes.post('/:slug/submit-selection', async (c) => {
   }
 
   const selectedRows = await db
-    .select({ id: schema.photos.id, originalFilename: schema.photos.originalFilename })
+    .select({
+      id: schema.photos.id,
+      originalFilename: schema.photos.originalFilename,
+      selectionNote: schema.photos.selectionNote,
+    })
     .from(schema.photos)
     .where(and(eq(schema.photos.galleryId, gallery.id), eq(schema.photos.isSelected, true)));
 
@@ -326,10 +330,45 @@ clientPortalRoutes.post('/:slug/submit-selection', async (c) => {
     );
   }
 
+  const openMarkups = await db
+    .select({ photoId: schema.annotations.photoId })
+    .from(schema.annotations)
+    .innerJoin(schema.photos, eq(schema.annotations.photoId, schema.photos.id))
+    .where(
+      and(
+        eq(schema.photos.galleryId, gallery.id),
+        eq(schema.photos.isSelected, true),
+        eq(schema.annotations.resolved, false),
+      ),
+    );
+  const photosWithMarkup = new Set(openMarkups.map((m) => m.photoId));
+  const flaggedRows = selectedRows.filter(
+    (p) => photosWithMarkup.has(p.id) || Boolean(p.selectionNote?.trim()),
+  );
+
   await db
     .update(schema.galleries)
     .set({ status: 'SELECTION_SUBMITTED' })
     .where(eq(schema.galleries.id, gallery.id));
+
+  const previewNames = flaggedRows
+    .slice(0, 3)
+    .map((p) => p.originalFilename)
+    .join(', ');
+  const notifMessage =
+    flaggedRows.length > 0
+      ? `${selectedRows.length} selected (${flaggedRows.length} marked with notes/pen requests: ${previewNames}${flaggedRows.length > 3 ? '…' : ''})`
+      : `${selectedRows.length} photo(s) selected and locked for editing.`;
+
+  await db.insert(schema.notifications).values({
+    id: crypto.randomUUID(),
+    galleryId: gallery.id,
+    type: 'SELECTION_SUBMITTED',
+    title: `Selection Submitted — ${gallery.clientName}`,
+    message: notifMessage,
+    flaggedPhotoCount: flaggedRows.length,
+    isRead: false,
+  });
 
   runInBackground(
     c,
@@ -696,6 +735,31 @@ clientPortalRoutes.post('/:slug/submit-revisions', async (c) => {
   }
 
   const nextRound = gallery.currentRevisionRound + 1;
+
+  const flaggedRows = await db
+    .select({
+      id: schema.photos.id,
+      originalFilename: schema.photos.originalFilename,
+      approvalStatus: schema.photos.approvalStatus,
+    })
+    .from(schema.photos)
+    .where(eq(schema.photos.galleryId, gallery.id));
+
+  const openAnnRows = await db
+    .select({ photoId: schema.annotations.photoId })
+    .from(schema.annotations)
+    .innerJoin(schema.photos, eq(schema.annotations.photoId, schema.photos.id))
+    .where(
+      and(
+        eq(schema.photos.galleryId, gallery.id),
+        eq(schema.annotations.resolved, false),
+      ),
+    );
+  const openPhotoIds = new Set(openAnnRows.map((a) => a.photoId));
+  const flaggedPhotos = flaggedRows.filter(
+    (p) => p.approvalStatus === 'CHANGES_REQUESTED' || openPhotoIds.has(p.id),
+  );
+
   await db
     .update(schema.galleries)
     .set({
@@ -703,6 +767,25 @@ clientPortalRoutes.post('/:slug/submit-revisions', async (c) => {
       status: 'CHANGES_REQUESTED',
     })
     .where(eq(schema.galleries.id, gallery.id));
+
+  const flaggedNames = flaggedPhotos
+    .slice(0, 3)
+    .map((p) => p.originalFilename)
+    .join(', ');
+  const revMessage =
+    flaggedPhotos.length > 0
+      ? `Round ${nextRound} of ${gallery.maxRevisionRounds}: ${flaggedPhotos.length} photo(s) flagged (!) with ${openAnnRows.length} open request(s) (${flaggedNames}${flaggedPhotos.length > 3 ? '…' : ''})`
+      : `Round ${nextRound} of ${gallery.maxRevisionRounds} revision requests submitted.`;
+
+  await db.insert(schema.notifications).values({
+    id: crypto.randomUUID(),
+    galleryId: gallery.id,
+    type: 'REVISION_REQUESTED',
+    title: `Revision Requests — ${gallery.clientName}`,
+    message: revMessage,
+    flaggedPhotoCount: flaggedPhotos.length,
+    isRead: false,
+  });
 
   runInBackground(
     c,
@@ -756,6 +839,16 @@ clientPortalRoutes.post('/:slug/approve-gallery', async (c) => {
     .update(schema.galleries)
     .set({ status: 'APPROVED' })
     .where(eq(schema.galleries.id, gallery.id));
+
+  await db.insert(schema.notifications).values({
+    id: crypto.randomUUID(),
+    galleryId: gallery.id,
+    type: 'GALLERY_APPROVED',
+    title: `Gallery Approved — ${gallery.clientName}`,
+    message: `${gallery.title} was approved by ${gallery.clientName} and is ready for final delivery.`,
+    flaggedPhotoCount: 0,
+    isRead: false,
+  });
 
   runInBackground(
     c,

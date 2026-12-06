@@ -105,3 +105,22 @@ export const annotations = sqliteTable(
     index('idx_annotations_version').on(table.photoVersionId, table.revisionRound),
   ],
 );
+
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    galleryId: text('gallery_id')
+      .notNull()
+      .references(() => galleries.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    flaggedPhotoCount: integer('flagged_photo_count').notNull().default(0),
+    isRead: integer('is_read', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [index('idx_notifications_created').on(table.isRead, table.createdAt)],
+);

@@ -150,6 +150,7 @@ export async function toGalleryDTO(
     coverThumbR2Key?: string | null;
     photoCount?: number;
     selectedCount?: number;
+    flaggedCount?: number;
   },
 ): Promise<GalleryDTO> {
   const watermarkConfig = parseWatermarkConfig(row.watermarkConfigJson);
@@ -179,5 +180,6 @@ export async function toGalleryDTO(
     createdAt: row.createdAt,
     photoCount: options.photoCount,
     selectedCount: options.selectedCount,
+    flaggedCount: options.flaggedCount,
   };
 }

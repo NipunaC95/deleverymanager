@@ -78,6 +78,26 @@ export interface GalleryDTO {
   createdAt: string;
   photoCount?: number;
   selectedCount?: number;
+  flaggedCount?: number;
+}
+
+export type NotificationType =
+  | 'SELECTION_SUBMITTED'
+  | 'REVISION_REQUESTED'
+  | 'GALLERY_APPROVED';
+
+export interface NotificationDTO {
+  id: string;
+  galleryId: string;
+  gallerySlug: string;
+  galleryTitle: string;
+  clientName: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  flaggedPhotoCount: number;
+  isRead: boolean;
+  createdAt: string;
 }
 
 export interface AnnotationPoint {
