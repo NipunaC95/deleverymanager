@@ -7,6 +7,9 @@ const root = process.cwd();
 const devVarsPath = path.join(root, '.dev.vars');
 const examplePath = path.join(root, '.dev.vars.example');
 
+const DEFAULT_ADMIN_EMAIL = 'studio@example.com';
+const DEFAULT_ADMIN_PASSWORD = 'change-this-password';
+
 function parseEnvFile(content: string): Record<string, string> {
   const result: Record<string, string> = {};
   for (const rawLine of content.split(/\r?\n/)) {
@@ -23,6 +26,24 @@ function parseEnvFile(content: string): Record<string, string> {
   return result;
 }
 
+function upsertEnvLine(content: string, key: string, value: string): string {
+  const regex = new RegExp(`^${key}=.*$`, 'm');
+  if (regex.test(content)) {
+    return content.replace(regex, `${key}=${value}`);
+  }
+  return `${content.trimEnd()}\n${key}=${value}\n`;
+}
+
+function printAdminCredentials(email: string, password: string): void {
+  console.log('');
+  console.log('--- Studio Admin Account ---');
+  console.log(`Login URL:      /admin/login`);
+  console.log(`Admin Email:    ${email}`);
+  console.log(`Admin Password: ${password}`);
+  console.log('----------------------------');
+  console.log('');
+}
+
 function setupLocal(): void {
   if (!fs.existsSync(devVarsPath)) {
     fs.copyFileSync(examplePath, devVarsPath);
@@ -35,16 +56,23 @@ function setupLocal(): void {
 
   if (!currentSecret || currentSecret === 'replace-with-a-32-char-random-secret-key') {
     const generated = crypto.randomBytes(32).toString('hex');
-    if (/^JWT_SECRET=.*$/m.test(content)) {
-      content = content.replace(/^JWT_SECRET=.*$/m, `JWT_SECRET=${generated}`);
-    } else {
-      content = `JWT_SECRET=${generated}\n${content}`;
-    }
-    fs.writeFileSync(devVarsPath, content, 'utf8');
+    content = upsertEnvLine(content, 'JWT_SECRET', generated);
     console.log('Generated a secure random JWT_SECRET in .dev.vars');
   } else {
     console.log('Existing JWT_SECRET in .dev.vars preserved');
   }
+
+  const adminEmail = parsed.ADMIN_SETUP_EMAIL || DEFAULT_ADMIN_EMAIL;
+  const adminPassword = parsed.ADMIN_SETUP_PASSWORD || DEFAULT_ADMIN_PASSWORD;
+
+  if (!parsed.ADMIN_SETUP_EMAIL) {
+    content = upsertEnvLine(content, 'ADMIN_SETUP_EMAIL', adminEmail);
+  }
+  if (!parsed.ADMIN_SETUP_PASSWORD) {
+    content = upsertEnvLine(content, 'ADMIN_SETUP_PASSWORD', adminPassword);
+  }
+
+  fs.writeFileSync(devVarsPath, content, 'utf8');
 
   console.log('Applying local D1 SQL migrations...');
   const res = spawnSync(
@@ -55,7 +83,17 @@ function setupLocal(): void {
   if (res.status !== 0) {
     process.exit(res.status ?? 1);
   }
+
+  printAdminCredentials(adminEmail, adminPassword);
   console.log('Local setup complete. Start the app with: npm run dev:pages');
+}
+
+function showCredentials(): void {
+  const content = fs.existsSync(devVarsPath) ? fs.readFileSync(devVarsPath, 'utf8') : '';
+  const parsed = parseEnvFile(content);
+  const email = parsed.ADMIN_SETUP_EMAIL || DEFAULT_ADMIN_EMAIL;
+  const password = parsed.ADMIN_SETUP_PASSWORD || DEFAULT_ADMIN_PASSWORD;
+  printAdminCredentials(email, password);
 }
 
 function syncSecrets(projectName: string): void {
@@ -68,7 +106,7 @@ function syncSecrets(projectName: string): void {
     ([key, val]) =>
       val.length > 0 &&
       val !== 'replace-with-a-32-char-random-secret-key' &&
-      !(key === 'ADMIN_SETUP_PASSWORD' && val === 'change-this-password'),
+      !(key === 'ADMIN_SETUP_PASSWORD' && val === DEFAULT_ADMIN_PASSWORD),
   );
 
   if (entries.length === 0) {
@@ -99,9 +137,13 @@ const projectName = process.argv[3] || 'atelier-proof';
 
 if (cmd === 'local') {
   setupLocal();
+} else if (cmd === 'credentials') {
+  showCredentials();
 } else if (cmd === 'secrets') {
   syncSecrets(projectName);
 } else {
-  console.log('Usage: node scripts/setup.ts <local|secrets> [pages-project-name]');
+  console.log(
+    'Usage: node scripts/setup.ts <local|credentials|secrets> [pages-project-name]',
+  );
   process.exit(1);
 }
