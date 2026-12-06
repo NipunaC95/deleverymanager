@@ -3,25 +3,24 @@ import {
   type GalleryStatus,
   type PhotoApprovalStatus,
 } from '@shared/types';
-import styles from './StatusBadge.module.scss';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
-type Tone = 'neutral' | 'info' | 'warning' | 'success' | 'danger';
-
-const GALLERY_TONE: Record<GalleryStatus, Tone> = {
-  DRAFT: 'neutral',
-  PROOFING: 'info',
-  SELECTION_SUBMITTED: 'warning',
-  EDITING: 'info',
-  IN_REVIEW: 'warning',
-  CHANGES_REQUESTED: 'danger',
-  APPROVED: 'success',
-  DELIVERED: 'success',
+const GALLERY_STYLE: Record<GalleryStatus, string> = {
+  DRAFT: 'border-border bg-secondary text-secondary-foreground',
+  PROOFING: 'border-sky-200 bg-sky-50 text-sky-800',
+  SELECTION_SUBMITTED: 'border-amber-200 bg-amber-50 text-amber-800',
+  EDITING: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+  IN_REVIEW: 'border-amber-200 bg-amber-50 text-amber-900',
+  CHANGES_REQUESTED: 'border-red-200 bg-red-50 text-red-800',
+  APPROVED: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  DELIVERED: 'border-emerald-300 bg-emerald-100 text-emerald-900',
 };
 
-const PHOTO_TONE: Record<PhotoApprovalStatus, Tone> = {
-  PENDING: 'neutral',
-  APPROVED: 'success',
-  CHANGES_REQUESTED: 'danger',
+const PHOTO_STYLE: Record<PhotoApprovalStatus, string> = {
+  PENDING: 'border-border bg-secondary text-secondary-foreground',
+  APPROVED: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  CHANGES_REQUESTED: 'border-red-200 bg-red-50 text-red-800',
 };
 
 const PHOTO_LABELS: Record<PhotoApprovalStatus, string> = {
@@ -31,15 +30,29 @@ const PHOTO_LABELS: Record<PhotoApprovalStatus, string> = {
 };
 
 export function GalleryStatusBadge({ status }: { status: GalleryStatus }) {
-  const tone = GALLERY_TONE[status] ?? 'neutral';
   return (
-    <span className={`${styles.badge} ${styles[tone]}`}>
+    <Badge
+      variant="outline"
+      className={cn(
+        'font-mono text-[11px] uppercase tracking-wider font-medium',
+        GALLERY_STYLE[status],
+      )}
+    >
       {GALLERY_STATUS_LABELS[status]}
-    </span>
+    </Badge>
   );
 }
 
 export function PhotoApprovalBadge({ status }: { status: PhotoApprovalStatus }) {
-  const tone = PHOTO_TONE[status] ?? 'neutral';
-  return <span className={`${styles.badge} ${styles[tone]}`}>{PHOTO_LABELS[status]}</span>;
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        'font-mono text-[11px] uppercase tracking-wider font-medium',
+        PHOTO_STYLE[status],
+      )}
+    >
+      {PHOTO_LABELS[status]}
+    </Badge>
+  );
 }

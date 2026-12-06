@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import type { NotificationDTO } from '@shared/types';
 import { apiFetch } from '@/lib/api';
-import styles from './NotificationBell.module.scss';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 
 export function NotificationBell() {
   const navigate = useNavigate();
-  const wrapRef = useRef<HTMLDivElement | null>(null);
 
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
@@ -22,7 +24,7 @@ export function NotificationBell() {
       setNotifications(res.notifications);
       setUnreadCount(res.unreadCount);
     } catch {
-      // Ignore transient errors while polling
+      // Ignore transient polling errors
     }
   }, []);
 
@@ -35,17 +37,6 @@ export function NotificationBell() {
     }, 30_000);
     return () => window.clearInterval(timer);
   }, [loadNotifications]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [open]);
 
   const handleOpenItem = async (item: NotificationDTO) => {
     if (!item.isRead) {
@@ -67,69 +58,86 @@ export function NotificationBell() {
   };
 
   return (
-    <div ref={wrapRef} className={styles.wrap}>
-      <button
-        type="button"
-        className={styles.bellBtn}
-        onClick={() => {
-          const next = !open;
-          setOpen(next);
-          if (next) void loadNotifications();
-        }}
-        aria-label={`Notifications (${unreadCount} unread)`}
-        aria-expanded={open}
-      >
-        <Bell size={15} />
-        <span>Alerts</span>
-        {unreadCount > 0 ? <span className={styles.countBadge}>{unreadCount}</span> : null}
-      </button>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) void loadNotifications();
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5"
+          aria-label={`Notifications (${unreadCount} unread)`}
+        >
+          <Bell className="size-4" />
+          <span>Alerts</span>
+          {unreadCount > 0 ? (
+            <Badge variant="destructive" className="h-5 min-w-5 px-1.5 font-mono text-[11px]">
+              {unreadCount}
+            </Badge>
+          ) : null}
+        </Button>
+      </PopoverTrigger>
 
-      {open ? (
-        <section className={styles.panel} aria-label="Client submission notifications">
-          <div className={styles.panelHeader}>
-            <span className={styles.panelTitle}>Client Requests & Alerts</span>
-            <button
-              type="button"
-              className={styles.markAllBtn}
-              disabled={unreadCount === 0}
-              onClick={handleMarkAllRead}
-            >
-              Mark all read
-            </button>
-          </div>
+      <PopoverContent align="end" className="w-[380px] max-w-[92vw] p-0 overflow-hidden">
+        <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2.5">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+            Client Requests & Alerts
+          </span>
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0 font-mono text-xs"
+            disabled={unreadCount === 0}
+            onClick={handleMarkAllRead}
+          >
+            Mark all read
+          </Button>
+        </div>
 
-          <div className={styles.list}>
-            {notifications.length === 0 ? (
-              <p className={styles.empty}>
-                No client submissions yet. Selections and revision requests will appear here.
-              </p>
-            ) : (
-              notifications.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`${styles.item} ${!item.isRead ? styles.itemUnread : ''}`}
-                  onClick={() => handleOpenItem(item)}
-                >
-                  <div className={styles.itemTop}>
-                    <span className={styles.itemTitle}>{item.title}</span>
-                    {item.flaggedPhotoCount > 0 ? (
-                      <span className={styles.flagPill}>
-                        ! {item.flaggedPhotoCount} photo{item.flaggedPhotoCount === 1 ? '' : 's'}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className={styles.itemMessage}>{item.message}</p>
-                  <div className={styles.itemMeta}>
-                    <span>{item.galleryTitle}</span>
-                    <span>{new Date(item.createdAt).toLocaleString()}</span>
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
-        </section>
-      ) : null}
-    </div>
+        <div className="max-h-[65vh] divide-y overflow-y-auto">
+          {notifications.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+              No client submissions yet. Selections and revision requests will appear here.
+            </p>
+          ) : (
+            notifications.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={cn(
+                  'flex w-full flex-col gap-1.5 px-4 py-3 text-left transition-colors hover:bg-muted/60',
+                  !item.isRead && 'bg-amber-50/70',
+                )}
+                onClick={() => handleOpenItem(item)}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-semibold leading-snug text-foreground">
+                    {item.title}
+                  </span>
+                  {item.flaggedPhotoCount > 0 ? (
+                    <Badge variant="destructive" className="shrink-0 font-mono text-[11px]">
+                      ! {item.flaggedPhotoCount} photo{item.flaggedPhotoCount === 1 ? '' : 's'}
+                    </Badge>
+                  ) : null}
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {item.message}
+                </p>
+                <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground/80">
+                  <span className="truncate">{item.galleryTitle}</span>
+                  <span className="shrink-0">
+                    {new Date(item.createdAt).toLocaleString()}
+                  </span>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

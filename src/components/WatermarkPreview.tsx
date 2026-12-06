@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import type { WatermarkConfig } from '@shared/types';
-import styles from './WatermarkPreview.module.scss';
 
 export function WatermarkPreview({ config }: { config: WatermarkConfig }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -17,16 +16,14 @@ export function WatermarkPreview({ config }: { config: WatermarkConfig }) {
       const w = canvas.width;
       const h = canvas.height;
 
-      // Studio backdrop simulation
       const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, '#302e2a');
-      grad.addColorStop(0.5, '#59554d');
-      grad.addColorStop(1, '#22211e');
+      grad.addColorStop(0, '#27272a');
+      grad.addColorStop(0.5, '#52525b');
+      grad.addColorStop(1, '#18181b');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle architectural grid silhouette
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
       ctx.lineWidth = 1;
       ctx.strokeRect(w * 0.14, h * 0.14, w * 0.72, h * 0.72);
 
@@ -109,9 +106,9 @@ export function WatermarkPreview({ config }: { config: WatermarkConfig }) {
   }, [config]);
 
   return (
-    <div className={styles.previewBox}>
-      <canvas ref={canvasRef} width={480} height={300} className={styles.canvas} />
-      <div className={styles.caption}>
+    <div className="overflow-hidden rounded-md border bg-zinc-900">
+      <canvas ref={canvasRef} width={480} height={300} className="block w-full h-auto" />
+      <div className="flex items-center justify-between border-t bg-muted px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
         <span>Live Proof Stamp Preview</span>
         <span>
           {config.position} · {Math.round(config.opacity * 100)}%
