@@ -50,6 +50,10 @@ function buildS3ObjectUrl(cfg: S3Config, key: string): string {
     .split('/')
     .map((segment) => encodeURIComponent(segment))
     .join('/');
+  const parsed = new URL(cfg.endpoint);
+  if (parsed.hostname.toLowerCase().startsWith(`${cfg.bucket.toLowerCase()}.`)) {
+    return `${cfg.endpoint}/${encodedKey}`;
+  }
   return `${cfg.endpoint}/${encodeURIComponent(cfg.bucket)}/${encodedKey}`;
 }
 

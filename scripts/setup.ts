@@ -137,6 +137,158 @@ function syncSecrets(projectName: string): void {
   }
 }
 
+function buildBucketAndObjectUrls(
+  endpoint: string,
+  bucket: string,
+  key?: string,
+): { bucketUrl: string; objectUrl: string } {
+  const parsed = new URL(endpoint);
+  const isVirtualHosted = parsed.hostname
+    .toLowerCase()
+    .startsWith(`${bucket.toLowerCase()}.`);
+  const bucketUrl = isVirtualHosted
+    ? endpoint
+    : `${endpoint}/${encodeURIComponent(bucket)}`;
+  const objectUrl = key ? `${bucketUrl}/${key}` : bucketUrl;
+  return { bucketUrl, objectUrl };
+}
+
+async function applyS3Cors(): Promise<void> {
+  if (!fs.existsSync(devVarsPath)) {
+    console.error('Missing .dev.vars');
+    process.exit(1);
+  }
+  const env = parseEnvFile(fs.readFileSync(devVarsPath, 'utf8'));
+  const endpoint = (env.S3_ENDPOINT ?? '').replace(/\/+$/, '');
+  const region = env.S3_REGION ?? 'us-east-1';
+  const bucket = env.S3_BUCKET_NAME ?? '';
+  const accessKeyId = env.S3_ACCESS_KEY_ID ?? '';
+  const secretAccessKey = env.S3_SECRET_ACCESS_KEY ?? '';
+
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
+    console.error('Missing S3_* values in .dev.vars');
+    process.exit(1);
+  }
+
+  const aws = new AwsClient({
+    accessKeyId,
+    secretAccessKey,
+    service: 's3',
+    region,
+  });
+
+  const { bucketUrl } = buildBucketAndObjectUrls(endpoint, bucket);
+  const corsXml = `<CORSConfiguration>
+  <CORSRule>
+    <ID>AtelierProofDirectBrowserAccess</ID>
+    <AllowedOrigin>*</AllowedOrigin>
+    <AllowedMethod>GET</AllowedMethod>
+    <AllowedMethod>PUT</AllowedMethod>
+    <AllowedMethod>HEAD</AllowedMethod>
+    <AllowedHeader>*</AllowedHeader>
+    <ExposeHeader>ETag</ExposeHeader>
+    <MaxAgeSeconds>3600</MaxAgeSeconds>
+  </CORSRule>
+</CORSConfiguration>`;
+
+  const contentMd5 = crypto.createHash('md5').update(corsXml).digest('base64');
+  const res = await aws.fetch(`${bucketUrl}?cors`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/xml',
+      'Content-MD5': contentMd5,
+    },
+    body: corsXml,
+  });
+
+  if (!res.ok) {
+    const body = await res.text();
+    if (endpoint.includes('backblazeb2.com') && body.includes('B2 Native CORS rules')) {
+      console.log('Bucket has B2 Native CORS rules — updating via B2 Native API...');
+      const authHeader = `Basic ${Buffer.from(`${accessKeyId}:${secretAccessKey}`).toString('base64')}`;
+      const authRes = await fetch(
+        'https://api.backblazeb2.com/b2api/v2/b2_authorize_account',
+        { headers: { Authorization: authHeader } },
+      );
+      if (!authRes.ok) {
+        console.error(`b2_authorize_account failed (${authRes.status}): ${await authRes.text()}`);
+        process.exit(1);
+      }
+      const authData = (await authRes.json()) as {
+        accountId: string;
+        authorizationToken: string;
+        apiUrl: string;
+        allowed?: { capabilities?: string[]; bucketId?: string };
+      };
+      const apiUrl = authData.apiUrl;
+      const b2Token = authData.authorizationToken;
+      const caps = authData.allowed?.capabilities ?? [];
+      if (!caps.includes('writeBuckets')) {
+        console.error(
+          `Your B2 Application Key capabilities (${caps.join(', ')}) do not include "writeBuckets".\n` +
+            'Quick fix in Backblaze Web UI:\n' +
+            '  1. Go to Buckets -> ' + bucket + ' -> Bucket Settings -> CORS Rules\n' +
+            '  2. Choose "Do not share anything in this bucket" and click "Update CORS Rules"\n' +
+            '  3. Re-run: npm run storage:cors && npm run storage:test',
+        );
+        process.exit(1);
+      }
+
+      let bucketId = authData.allowed?.bucketId;
+      if (!bucketId) {
+        const listRes = await fetch(`${apiUrl}/b2api/v2/b2_list_buckets`, {
+          method: 'POST',
+          headers: {
+            Authorization: b2Token,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ accountId: authData.accountId, bucketName: bucket }),
+        });
+        const listData = (await listRes.json()) as {
+          buckets?: Array<{ bucketId: string; bucketName: string }>;
+        };
+        bucketId = listData.buckets?.find((b) => b.bucketName === bucket)?.bucketId;
+      }
+
+      if (!bucketId) {
+        console.error(`Could not find B2 bucketId for "${bucket}".`);
+        process.exit(1);
+      }
+
+      const updRes = await fetch(`${apiUrl}/b2api/v2/b2_update_bucket`, {
+        method: 'POST',
+        headers: {
+          Authorization: b2Token,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          accountId: authData.accountId,
+          bucketId,
+          corsRules: [
+            {
+              corsRuleName: 'atelierProofS3BrowserAccess',
+              allowedOrigins: ['*'],
+              allowedOperations: ['s3_get', 's3_head', 's3_put'],
+              allowedHeaders: ['*'],
+              exposeHeaders: ['ETag'],
+              maxAgeSeconds: 3600,
+            },
+          ],
+        }),
+      });
+      if (!updRes.ok) {
+        console.error(`b2_update_bucket failed (${updRes.status}): ${await updRes.text()}`);
+        process.exit(1);
+      }
+      console.log(`B2 Native CORS updated with s3_get, s3_head, s3_put on ${bucket}!`);
+      return;
+    }
+    console.error(`PutBucketCors failed (${res.status}): ${body}`);
+    process.exit(1);
+  }
+  console.log(`S3 CORS policy applied to ${bucketUrl}!`);
+}
+
 async function testS3Storage(): Promise<void> {
   if (!fs.existsSync(devVarsPath)) {
     console.error('Missing .dev.vars');
@@ -156,7 +308,7 @@ async function testS3Storage(): Promise<void> {
     process.exit(1);
   }
 
-  console.log(`Testing S3 connection -> ${endpoint}/${bucket} (region: ${region})`);
+  console.log(`Testing S3 connection -> ${endpoint} (bucket: ${bucket}, region: ${region})`);
   const aws = new AwsClient({
     accessKeyId,
     secretAccessKey,
@@ -165,7 +317,7 @@ async function testS3Storage(): Promise<void> {
   });
 
   const testKey = `_healthcheck/probe-${Date.now()}.txt`;
-  const objectUrl = `${endpoint}/${encodeURIComponent(bucket)}/${testKey}`;
+  const { objectUrl } = buildBucketAndObjectUrls(endpoint, bucket, testKey);
 
   // 1. Presign & execute PUT
   const putUrl = new URL(objectUrl);
@@ -243,9 +395,11 @@ if (cmd === 'local') {
   syncSecrets(projectName);
 } else if (cmd === 'test-s3') {
   void testS3Storage();
+} else if (cmd === 'cors-s3') {
+  void applyS3Cors();
 } else {
   console.log(
-    'Usage: node scripts/setup.ts <local|credentials|secrets|test-s3> [pages-project-name]',
+    'Usage: node scripts/setup.ts <local|credentials|secrets|test-s3|cors-s3> [pages-project-name]',
   );
   process.exit(1);
 }
