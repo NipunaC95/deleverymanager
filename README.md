@@ -37,18 +37,12 @@ Production-ready freelance photo proofing, retouching review, and final delivery
    npm install
    ```
 
-2. **Create local secrets file:**
+2. **Run one-command local setup** (creates `.dev.vars` with a random `JWT_SECRET` if missing, and applies local D1 migrations):
    ```bash
-   cp .dev.vars.example .dev.vars
-   ```
-   Edit `.dev.vars` and set `JWT_SECRET`. (When `S3_ENDPOINT`/`S3_ACCESS_KEY_ID` are omitted locally, `/api/r2-local` automatically proxies signed upload/download tokens to Wrangler's local `--r2 BUCKET` emulator.)
-
-3. **Apply local D1 SQL migrations:**
-   ```bash
-   npx wrangler d1 migrations apply delivery_manager_db --local
+   npm run setup:local
    ```
 
-4. **Build and run locally with Cloudflare Pages + D1 + local R2 emulator:**
+3. **Start locally with Cloudflare Pages + D1 + local R2 emulator:**
    ```bash
    npm run dev:pages
    ```
@@ -84,23 +78,16 @@ Cloudflare Pages + Cloudflare D1 are free with **no credit card required**. If y
    npx wrangler d1 migrations apply delivery_manager_db --remote
    ```
 
-4. **Create Cloudflare Pages project & configure secrets:**
+4. **Create Cloudflare Pages project & bulk-upload secrets from `.dev.vars`:**
    ```bash
    npx wrangler pages project create atelier-proof --production-branch main
-
-   npx wrangler pages secret put JWT_SECRET --project-name atelier-proof
-   npx wrangler pages secret put S3_ENDPOINT --project-name atelier-proof
-   npx wrangler pages secret put S3_REGION --project-name atelier-proof
-   npx wrangler pages secret put S3_BUCKET_NAME --project-name atelier-proof
-   npx wrangler pages secret put S3_ACCESS_KEY_ID --project-name atelier-proof
-   npx wrangler pages secret put S3_SECRET_ACCESS_KEY --project-name atelier-proof
+   npm run secrets:sync
    ```
-   *(Optional)* Set `NOTIFICATION_WEBHOOK_URL` as a secret if you want JSON webhook notifications when a client submits selections or revision requests.
+   *(Pass a custom project name if different: `npm run secrets:sync -- my-project-name`.)*
 
 5. **Build & deploy:**
    ```bash
-   npm run build
-   npx wrangler pages deploy dist --project-name atelier-proof
+   npm run deploy
    ```
 
 6. **Verify TypeScript & SCSS anytime:**
