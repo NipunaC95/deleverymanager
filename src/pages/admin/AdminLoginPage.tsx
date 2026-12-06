@@ -1,9 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch, ApiError } from '@/lib/api';
-import { Button } from '@/components/Button';
-import formStyles from '@/components/FormField.module.scss';
-import styles from './AdminLoginPage.module.scss';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 
 export function AdminLoginPage() {
   const navigate = useNavigate();
@@ -28,7 +37,7 @@ export function AdminLoginPage() {
           setNeedsSetup(setup.needsSetup);
         }
       } catch {
-        // Ignore network glitch here
+        // Ignore transient glitch
       } finally {
         if (active) setChecking(false);
       }
@@ -59,75 +68,87 @@ export function AdminLoginPage() {
 
   if (checking) {
     return (
-      <main className={styles.page}>
-        <div className={styles.card}>
-          <span className="eyebrow">Delivery Manager</span>
-          <p className="muted">Verifying studio session…</p>
-        </div>
+      <main className="grid min-h-screen place-items-center bg-background p-6">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              Delivery Manager
+            </span>
+            <CardDescription>Verifying studio session…</CardDescription>
+          </CardHeader>
+        </Card>
       </main>
     );
   }
 
   return (
-    <main className={styles.page}>
-      <section className={styles.card}>
-        <header className={styles.brand}>
-          <span className="eyebrow">Photographer Studio</span>
-          <h1 className="section-title">
+    <main className="grid min-h-screen place-items-center bg-background p-6">
+      <Card className="w-full max-w-md">
+        <CardHeader className="space-y-1.5">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+            Delivery Manager · Photographer Studio
+          </span>
+          <CardTitle className="font-serif text-3xl font-normal">
             {needsSetup ? 'Initialize Studio Admin' : 'Studio Sign In'}
-          </h1>
-          <p className={styles.subtitle}>
+          </CardTitle>
+          <CardDescription>
             {needsSetup
               ? 'Create your primary photographer account stored securely in Cloudflare D1.'
               : 'Sign in to manage client proofing galleries, retouching rounds, and final deliveries.'}
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <form className="space-y-4" onSubmit={handleSubmit}>
+            {error ? (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <div className="space-y-2">
+              <Label htmlFor="admin-email">Studio Email</Label>
+              <Input
+                id="admin-email"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="studio@yourdomain.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="admin-password">Password</Label>
+              <Input
+                id="admin-password"
+                type="password"
+                required
+                minLength={needsSetup ? 8 : 1}
+                autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                placeholder={needsSetup ? 'Minimum 8 characters' : '••••••••'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting
+                ? 'Working…'
+                : needsSetup
+                  ? 'Create Studio Account'
+                  : 'Enter Studio'}
+            </Button>
+          </form>
+        </CardContent>
+
+        <CardFooter className="border-t pt-4">
+          <p className="text-xs text-muted-foreground">
+            Protected with Web Crypto PBKDF2 hashing and signed HttpOnly JWT cookies.
           </p>
-        </header>
-
-        <form className={formStyles.form} onSubmit={handleSubmit}>
-          {error ? <div className={formStyles.errorBox}>{error}</div> : null}
-
-          <div className={formStyles.field}>
-            <label htmlFor="admin-email" className={formStyles.label}>
-              Studio Email
-            </label>
-            <input
-              id="admin-email"
-              type="email"
-              required
-              autoComplete="email"
-              className={formStyles.input}
-              placeholder="studio@yourdomain.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-
-          <div className={formStyles.field}>
-            <label htmlFor="admin-password" className={formStyles.label}>
-              Password
-            </label>
-            <input
-              id="admin-password"
-              type="password"
-              required
-              minLength={needsSetup ? 8 : 1}
-              autoComplete={needsSetup ? 'new-password' : 'current-password'}
-              className={formStyles.input}
-              placeholder={needsSetup ? 'Minimum 8 characters' : '••••••••'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-
-          <Button type="submit" fullWidth loading={submitting}>
-            {needsSetup ? 'Create Studio Account' : 'Enter Studio'}
-          </Button>
-        </form>
-
-        <p className={styles.footerNote}>
-          Protected with Web Crypto PBKDF2 hashing and signed HttpOnly JWT cookies.
-        </p>
-      </section>
+        </CardFooter>
+      </Card>
     </main>
   );
 }

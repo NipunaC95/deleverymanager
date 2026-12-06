@@ -1,9 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Camera, Lock } from 'lucide-react';
-import { Button } from '@/components/Button';
-import formStyles from '@/components/FormField.module.scss';
-import styles from './HomePage.module.scss';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -17,74 +25,83 @@ export function HomePage() {
   };
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>Delivery Manager</span>
-        <Link to="/admin">
-          <Button size="sm" variant="secondary">
-            Studio Sign In
+    <div className="min-h-screen flex flex-col bg-background text-foreground">
+      <header className="border-b bg-background/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+          <span className="font-serif text-2xl tracking-tight">Delivery Manager</span>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/admin">Studio Sign In</Link>
           </Button>
-        </Link>
+        </div>
       </header>
 
-      <main className={styles.hero}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          <span className="eyebrow">Cloudflare Pages · D1 · R2 Zero-Egress</span>
-          <h1 className="display-title">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-10 px-6 py-14">
+        <div className="space-y-3">
+          <Badge variant="outline" className="font-mono text-[11px] uppercase tracking-wider">
+            Cloudflare Pages · D1 · S3 Presigned Zero-Worker Bandwidth
+          </Badge>
+          <h1 className="font-serif text-4xl tracking-tight sm:text-5xl">
             Editorial photo proofing, pin-level retouching review, and clean final delivery.
           </h1>
-          <p className="muted" style={{ maxWidth: '62ch', fontSize: '1rem' }}>
-            Built for freelance photographers. Watermarked WebP proofs are stamped client-side in your browser, stored on Cloudflare R2 with zero egress fees, and delivered through a structured client workflow.
+          <p className="max-w-2xl text-base text-muted-foreground">
+            Built for freelance photographers. Watermarked WebP proofs are stamped client-side in your browser, stored directly in S3/R2 storage, and delivered through a structured client workflow.
           </p>
         </div>
 
-        <section className={styles.grid}>
-          <article className={styles.card}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Lock size={16} />
-              <span className="eyebrow">Client Portal</span>
-            </div>
-            <h2 className="section-title">Open a Client Gallery</h2>
-            <p className="muted" style={{ fontSize: '0.9rem' }}>
-              Enter the gallery slug shared by your photographer to select proofs, annotate edits, or download finals.
-            </p>
-            <form className={formStyles.form} onSubmit={handleOpenGallery}>
-              <div className={formStyles.field}>
-                <label htmlFor="home-slug" className={formStyles.label}>
-                  Gallery Slug
-                </label>
-                <input
-                  id="home-slug"
-                  required
-                  className={formStyles.input}
-                  placeholder="e.g. clara-autumn-editorial"
-                  value={slugInput}
-                  onChange={(e) => setSlugInput(e.target.value)}
-                />
+        <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                <Lock className="size-3.5" />
+                Client Portal
               </div>
-              <Button type="submit" variant="secondary">
-                Open Gallery <ArrowRight size={15} />
-              </Button>
-            </form>
-          </article>
-
-          <article className={styles.card}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Camera size={16} />
-              <span className="eyebrow">Photographer Admin</span>
-            </div>
-            <h2 className="section-title">Studio Workspace</h2>
-            <p className="muted" style={{ fontSize: '0.9rem' }}>
-              Create galleries, upload browser-stamped proofs, export Lightroom/Capture One selection lists, and ship versioned retouches.
-            </p>
-            <div style={{ marginTop: 'auto' }}>
-              <Link to="/admin">
-                <Button fullWidth>
-                  Go to Studio Dashboard <ArrowRight size={15} />
+              <CardTitle className="font-serif text-2xl font-normal">
+                Open a Client Gallery
+              </CardTitle>
+              <CardDescription>
+                Enter the gallery slug shared by your photographer to select proofs, mark areas with the pen tool, or download finals.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form className="space-y-4" onSubmit={handleOpenGallery}>
+                <div className="space-y-2">
+                  <Label htmlFor="home-slug">Gallery Slug</Label>
+                  <Input
+                    id="home-slug"
+                    required
+                    placeholder="e.g. clara-autumn-editorial"
+                    value={slugInput}
+                    onChange={(e) => setSlugInput(e.target.value)}
+                  />
+                </div>
+                <Button type="submit" variant="secondary" className="w-full">
+                  Open Gallery <ArrowRight className="size-4" />
                 </Button>
-              </Link>
-            </div>
-          </article>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card className="flex flex-col">
+            <CardHeader>
+              <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                <Camera className="size-3.5" />
+                Photographer Admin
+              </div>
+              <CardTitle className="font-serif text-2xl font-normal">
+                Studio Workspace
+              </CardTitle>
+              <CardDescription>
+                Create galleries, upload browser-stamped proofs, export Lightroom/Capture One selection lists, and ship versioned retouches.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="mt-auto">
+              <Button asChild className="w-full">
+                <Link to="/admin">
+                  Go to Studio Dashboard <ArrowRight className="size-4" />
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
         </section>
       </main>
     </div>
