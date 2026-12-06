@@ -43,6 +43,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import { GalleryStatusBadge, PhotoApprovalBadge } from '@/components/StatusBadge';
 import { Lightbox } from '@/components/Lightbox';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { cn } from '@/lib/utils';
 
 interface PublicInfo {
@@ -460,7 +461,10 @@ export function ClientGalleryPage() {
 
   if (!data || !gallery) {
     return (
-      <main className="grid min-h-screen place-items-center bg-background p-6">
+      <main className="relative grid min-h-screen place-items-center bg-background p-6">
+        <div className="absolute right-5 top-5">
+          <ThemeToggle />
+        </div>
         <Card className="w-full max-w-md">
           <CardHeader>
             <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -545,6 +549,7 @@ export function ClientGalleryPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <ThemeToggle />
             <GalleryStatusBadge status={gallery.status} />
 
             {isProofingPhase ? (
@@ -556,7 +561,7 @@ export function ClientGalleryPage() {
             {isReviewPhase ? (
               <Badge
                 variant="outline"
-                className="border-amber-200 bg-amber-50 font-mono text-xs text-amber-900"
+                className="border-amber-200 bg-amber-50 font-mono text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
               >
                 Review Round {displayRound} of {gallery.maxRevisionRounds}
               </Badge>

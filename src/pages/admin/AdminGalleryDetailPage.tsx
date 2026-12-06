@@ -53,6 +53,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { GalleryStatusBadge, PhotoApprovalBadge } from '@/components/StatusBadge';
 import { Lightbox } from '@/components/Lightbox';
 import { NotificationBell } from '@/components/NotificationBell';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { WatermarkPreview } from '@/components/WatermarkPreview';
 import { cn } from '@/lib/utils';
 
@@ -630,6 +631,7 @@ export function AdminGalleryDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <ThemeToggle />
             <NotificationBell />
             <Button
               size="sm"

@@ -12,6 +12,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -29,9 +30,12 @@ export function HomePage() {
       <header className="border-b bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <span className="font-serif text-2xl tracking-tight">Delivery Manager</span>
-          <Button asChild size="sm" variant="outline">
-            <Link to="/admin">Studio Sign In</Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Button asChild size="sm" variant="outline">
+              <Link to="/admin">Studio Sign In</Link>
+            </Button>
+          </div>
         </div>
       </header>
 

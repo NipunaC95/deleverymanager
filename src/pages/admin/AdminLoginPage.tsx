@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 export function AdminLoginPage() {
   const navigate = useNavigate();
@@ -82,7 +83,10 @@ export function AdminLoginPage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-background p-6">
+    <main className="relative grid min-h-screen place-items-center bg-background p-6">
+      <div className="absolute right-5 top-5">
+        <ThemeToggle />
+      </div>
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1.5">
           <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">

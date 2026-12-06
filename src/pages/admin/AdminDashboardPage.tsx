@@ -43,6 +43,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
 import { GalleryStatusBadge } from '@/components/StatusBadge';
 import { NotificationBell } from '@/components/NotificationBell';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { WatermarkPreview } from '@/components/WatermarkPreview';
 
 export function AdminDashboardPage() {
@@ -170,7 +171,8 @@ export function AdminDashboardPage() {
               Studio Admin
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle />
             <NotificationBell />
             {admin ? (
               <span className="hidden font-mono text-xs text-muted-foreground sm:inline">

@@ -110,7 +110,7 @@ export function NotificationBell() {
                 type="button"
                 className={cn(
                   'flex w-full flex-col gap-1.5 px-4 py-3 text-left transition-colors hover:bg-muted/60',
-                  !item.isRead && 'bg-amber-50/70',
+                  !item.isRead && 'bg-amber-50/70 dark:bg-amber-950/35',
                 )}
                 onClick={() => handleOpenItem(item)}
               >

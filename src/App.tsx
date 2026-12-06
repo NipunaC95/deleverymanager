@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ThemeProvider } from '@/components/ThemeProvider';
 import { Toaster } from '@/components/ui/sonner';
 import { HomePage } from '@/pages/HomePage';
 import { AdminLoginPage } from '@/pages/admin/AdminLoginPage';
@@ -8,7 +9,7 @@ import { ClientGalleryPage } from '@/pages/client/ClientGalleryPage';
 
 export function App() {
   return (
-    <>
+    <ThemeProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -20,7 +21,7 @@ export function App() {
         </Routes>
       </BrowserRouter>
       <Toaster position="bottom-right" richColors />
-    </>
+    </ThemeProvider>
   );
 }
 
