@@ -120,13 +120,13 @@ export interface JwtPayloadBase {
   [key: string]: unknown;
 }
 
-export async function signJwt<T extends Record<string, unknown>>(
+export async function signJwt<T extends object>(
   payload: T,
   secret: string,
   ttlSeconds: number,
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const fullPayload: JwtPayloadBase & T = {
+  const fullPayload = {
     ...payload,
     iat: now,
     exp: now + ttlSeconds,
@@ -140,7 +140,7 @@ export async function signJwt<T extends Record<string, unknown>>(
   return `${data}.${toBase64Url(new Uint8Array(sig))}`;
 }
 
-export async function verifyJwt<T extends Record<string, unknown>>(
+export async function verifyJwt<T extends object>(
   token: string,
   secret: string,
 ): Promise<(T & JwtPayloadBase) | null> {

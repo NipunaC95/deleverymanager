@@ -4,12 +4,35 @@ JWT_SECRET=replace-with-a-32-char-random-secret-key
 ADMIN_SETUP_EMAIL=studio@example.com
 ADMIN_SETUP_PASSWORD=change-this-password
 
-# Optional: Set these for direct R2 S3-compatible presigned URLs in production (and local R2 testing against remote)
-# When omitted locally, the API automatically uses signed /api/r2-local/* routes backed by local Wrangler R2 binding.
-R2_ACCOUNT_ID=
-R2_ACCESS_KEY_ID=
-R2_SECRET_ACCESS_KEY=
-R2_BUCKET_NAME=delivery-manager-assets
+# ------------------------------------------------------------------------------
+# Object Storage (Presigned URLs via aws4fetch — works with ANY S3-compatible host)
+# Leave these blank in local dev when using `npm run dev:pages` (--r2 BUCKET local emulator).
+#
+# Option A (No Credit Card Required): Backblaze B2 (10 GB free, 3x daily egress free)
+#   S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com
+#   S3_REGION=us-west-004
+#   S3_BUCKET_NAME=your-private-b2-bucket
+#   S3_ACCESS_KEY_ID=your-b2-keyID
+#   S3_SECRET_ACCESS_KEY=your-b2-applicationKey
+#
+# Option B (No Credit Card Required): Supabase Storage (1 GB free, S3-compatible)
+#   S3_ENDPOINT=https://<project-ref>.supabase.co/storage/v1/s3
+#   S3_REGION=us-east-1
+#   S3_BUCKET_NAME=your-supabase-bucket
+#   S3_ACCESS_KEY_ID=your-supabase-s3-access-key-id
+#   S3_SECRET_ACCESS_KEY=your-supabase-s3-secret-access-key
+#
+# Option C: Cloudflare R2 (10 GB free, zero egress; requires card on Cloudflare billing)
+#   R2_ACCOUNT_ID=
+#   R2_ACCESS_KEY_ID=
+#   R2_SECRET_ACCESS_KEY=
+#   R2_BUCKET_NAME=delivery-manager-assets
+# ------------------------------------------------------------------------------
+S3_ENDPOINT=
+S3_REGION=
+S3_BUCKET_NAME=
+S3_ACCESS_KEY_ID=
+S3_SECRET_ACCESS_KEY=
 
 # Optional: Webhook URL called when a client submits selection or revision requests
 NOTIFICATION_WEBHOOK_URL=

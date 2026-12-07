@@ -45,7 +45,7 @@ export interface WatermarkConfig {
 
 export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
   mode: 'text',
-  text: 'ATELIER PROOF',
+  text: 'DELIVERY MANAGER',
   logoDataUrl: null,
   logoR2Key: null,
   opacity: 0.35,
@@ -78,14 +78,41 @@ export interface GalleryDTO {
   createdAt: string;
   photoCount?: number;
   selectedCount?: number;
+  flaggedCount?: number;
+}
+
+export type NotificationType =
+  | 'SELECTION_SUBMITTED'
+  | 'REVISION_REQUESTED'
+  | 'GALLERY_APPROVED';
+
+export interface NotificationDTO {
+  id: string;
+  galleryId: string;
+  gallerySlug: string;
+  galleryTitle: string;
+  clientName: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  flaggedPhotoCount: number;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface AnnotationPoint {
+  x: number;
+  y: number;
 }
 
 export interface AnnotationDTO {
   id: string;
-  photoVersionId: string;
+  photoId: string;
+  photoVersionId: string | null;
   revisionRound: number;
   xPercent: number;
   yPercent: number;
+  strokes: AnnotationPoint[][] | null;
   comment: string;
   resolved: boolean;
   createdAt: string;
@@ -117,6 +144,7 @@ export interface PhotoDTO {
   sortOrder: number;
   width: number | null;
   height: number | null;
+  annotations: AnnotationDTO[];
   versions: PhotoVersionDTO[];
 }
 

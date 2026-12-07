@@ -1,0 +1,185 @@
+import { asc, eq, inArray } from 'drizzle-orm';
+import type { DrizzleD1Database } from 'drizzle-orm/d1';
+import * as schema from '../db/schema';
+import type { Env } from '../types';
+import { presignR2Get } from './r2';
+import {
+  DEFAULT_WATERMARK_CONFIG,
+  type AnnotationDTO,
+  type AnnotationPoint,
+  type GalleryDTO,
+  type GalleryStatus,
+  type PhotoApprovalStatus,
+  type PhotoDTO,
+  type PhotoVersionDTO,
+  type WatermarkConfig,
+} from '@shared/types';
+
+function parseStrokes(json: string | null): AnnotationPoint[][] | null {
+  if (!json) return null;
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    return Array.isArray(parsed) ? (parsed as AnnotationPoint[][]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseWatermarkConfig(json: string): WatermarkConfig {
+  try {
+    const parsed = JSON.parse(json) as Partial<WatermarkConfig>;
+    return {
+      ...DEFAULT_WATERMARK_CONFIG,
+      ...parsed,
+    };
+  } catch {
+    return { ...DEFAULT_WATERMARK_CONFIG };
+  }
+}
+
+export async function hydrateGalleryPhotos(
+  db: DrizzleD1Database<typeof schema>,
+  env: Env,
+  origin: string,
+  galleryId: string,
+  options: { includeAdminKeys?: boolean },
+): Promise<PhotoDTO[]> {
+  const photoRows = await db
+    .select()
+    .from(schema.photos)
+    .where(eq(schema.photos.galleryId, galleryId))
+    .orderBy(asc(schema.photos.sortOrder), asc(schema.photos.createdAt));
+
+  if (photoRows.length === 0) return [];
+
+  const photoIds = photoRows.map((p) => p.id);
+  const versionRows = await db
+    .select()
+    .from(schema.photoVersions)
+    .where(inArray(schema.photoVersions.photoId, photoIds))
+    .orderBy(asc(schema.photoVersions.versionNumber));
+
+  const annotationRows = await db
+    .select()
+    .from(schema.annotations)
+    .where(inArray(schema.annotations.photoId, photoIds))
+    .orderBy(asc(schema.annotations.createdAt));
+
+  const annotationsByVersion = new Map<string, AnnotationDTO[]>();
+  const annotationsByPhoto = new Map<string, AnnotationDTO[]>();
+
+  for (const ann of annotationRows) {
+    const dto: AnnotationDTO = {
+      id: ann.id,
+      photoId: ann.photoId,
+      photoVersionId: ann.photoVersionId,
+      revisionRound: ann.revisionRound,
+      xPercent: ann.xPercent,
+      yPercent: ann.yPercent,
+      strokes: parseStrokes(ann.strokesJson),
+      comment: ann.comment,
+      resolved: ann.resolved,
+      createdAt: ann.createdAt,
+    };
+    if (ann.photoVersionId) {
+      const list = annotationsByVersion.get(ann.photoVersionId) ?? [];
+      list.push(dto);
+      annotationsByVersion.set(ann.photoVersionId, list);
+    } else {
+      const list = annotationsByPhoto.get(ann.photoId) ?? [];
+      list.push(dto);
+      annotationsByPhoto.set(ann.photoId, list);
+    }
+  }
+
+  const versionsByPhoto = new Map<string, PhotoVersionDTO[]>();
+  for (const ver of versionRows) {
+    const reviewUrl = await presignR2Get(env, origin, ver.reviewR2Key);
+    const list = versionsByPhoto.get(ver.photoId) ?? [];
+    list.push({
+      id: ver.id,
+      photoId: ver.photoId,
+      versionNumber: ver.versionNumber,
+      reviewUrl,
+      hasFinalHires: Boolean(ver.finalHiresR2Key),
+      hasFinalWeb: Boolean(ver.finalWebR2Key),
+      ...(options.includeAdminKeys
+        ? {
+            reviewR2Key: ver.reviewR2Key,
+            finalHiresR2Key: ver.finalHiresR2Key,
+            finalWebR2Key: ver.finalWebR2Key,
+          }
+        : {}),
+      createdAt: ver.createdAt,
+      annotations: annotationsByVersion.get(ver.id) ?? [],
+    });
+    versionsByPhoto.set(ver.photoId, list);
+  }
+
+  return Promise.all(
+    photoRows.map(async (p) => {
+      const [thumbUrl, proofUrl] = await Promise.all([
+        presignR2Get(env, origin, p.thumbR2Key),
+        presignR2Get(env, origin, p.proofR2Key),
+      ]);
+      return {
+        id: p.id,
+        galleryId: p.galleryId,
+        originalFilename: p.originalFilename,
+        thumbUrl,
+        proofUrl,
+        isSelected: p.isSelected,
+        selectionNote: p.selectionNote,
+        approvalStatus: p.approvalStatus as PhotoApprovalStatus,
+        sortOrder: p.sortOrder,
+        width: p.width,
+        height: p.height,
+        annotations: annotationsByPhoto.get(p.id) ?? [],
+        versions: versionsByPhoto.get(p.id) ?? [],
+      };
+    }),
+  );
+}
+
+export async function toGalleryDTO(
+  row: typeof schema.galleries.$inferSelect,
+  env: Env,
+  origin: string,
+  options: {
+    includeDownloadPin?: boolean;
+    coverThumbR2Key?: string | null;
+    photoCount?: number;
+    selectedCount?: number;
+    flaggedCount?: number;
+  },
+): Promise<GalleryDTO> {
+  const watermarkConfig = parseWatermarkConfig(row.watermarkConfigJson);
+  if (watermarkConfig.logoR2Key && !watermarkConfig.logoDataUrl) {
+    watermarkConfig.logoDataUrl = await presignR2Get(env, origin, watermarkConfig.logoR2Key);
+  }
+  const coverThumbUrl = options.coverThumbR2Key
+    ? await presignR2Get(env, origin, options.coverThumbR2Key)
+    : null;
+
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    clientName: row.clientName,
+    status: row.status as GalleryStatus,
+    maxSelections: row.maxSelections,
+    maxRevisionRounds: row.maxRevisionRounds,
+    currentRevisionRound: row.currentRevisionRound,
+    hasDownloadPin: Boolean(row.downloadPin && row.downloadPin.trim().length > 0),
+    ...(options.includeDownloadPin ? { downloadPin: row.downloadPin } : {}),
+    coverPhotoId: row.coverPhotoId,
+    coverThumbUrl,
+    selectionDeadline: row.selectionDeadline,
+    expiresAt: row.expiresAt,
+    watermarkConfig,
+    createdAt: row.createdAt,
+    photoCount: options.photoCount,
+    selectedCount: options.selectedCount,
+    flaggedCount: options.flaggedCount,
+  };
+}

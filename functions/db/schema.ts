@@ -84,12 +84,16 @@ export const annotations = sqliteTable(
   'annotations',
   {
     id: text('id').primaryKey(),
-    photoVersionId: text('photo_version_id')
+    photoId: text('photo_id')
       .notNull()
-      .references(() => photoVersions.id, { onDelete: 'cascade' }),
-    revisionRound: integer('revision_round').notNull(),
+      .references(() => photos.id, { onDelete: 'cascade' }),
+    photoVersionId: text('photo_version_id').references(() => photoVersions.id, {
+      onDelete: 'cascade',
+    }),
+    revisionRound: integer('revision_round').notNull().default(0),
     xPercent: real('x_percent').notNull(),
     yPercent: real('y_percent').notNull(),
+    strokesJson: text('strokes_json'),
     comment: text('comment').notNull(),
     resolved: integer('resolved', { mode: 'boolean' }).notNull().default(false),
     createdAt: text('created_at')
@@ -97,6 +101,26 @@ export const annotations = sqliteTable(
       .default(sql`(datetime('now'))`),
   },
   (table) => [
+    index('idx_annotations_photo').on(table.photoId),
     index('idx_annotations_version').on(table.photoVersionId, table.revisionRound),
   ],
+);
+
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    galleryId: text('gallery_id')
+      .notNull()
+      .references(() => galleries.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    flaggedPhotoCount: integer('flagged_photo_count').notNull().default(0),
+    isRead: integer('is_read', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [index('idx_notifications_created').on(table.isRead, table.createdAt)],
 );
