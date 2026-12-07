@@ -9,9 +9,6 @@ const root = process.cwd();
 const devVarsPath = path.join(root, '.dev.vars');
 const examplePath = path.join(root, '.dev.vars.example');
 
-const DEFAULT_ADMIN_EMAIL = 'studio@example.com';
-const DEFAULT_ADMIN_PASSWORD = 'change-this-password';
-
 function parseEnvFile(content: string): Record<string, string> {
   const result: Record<string, string> = {};
   for (const rawLine of content.split(/\r?\n/)) {
@@ -36,16 +33,6 @@ function upsertEnvLine(content: string, key: string, value: string): string {
   return `${content.trimEnd()}\n${key}=${value}\n`;
 }
 
-function printAdminCredentials(email: string, password: string): void {
-  console.log('');
-  console.log('--- Studio Admin Account ---');
-  console.log(`Login URL:      /admin/login`);
-  console.log(`Admin Email:    ${email}`);
-  console.log(`Admin Password: ${password}`);
-  console.log('----------------------------');
-  console.log('');
-}
-
 function setupLocal(): void {
   if (!fs.existsSync(devVarsPath)) {
     fs.copyFileSync(examplePath, devVarsPath);
@@ -64,16 +51,6 @@ function setupLocal(): void {
     console.log('Existing JWT_SECRET in .dev.vars preserved');
   }
 
-  const adminEmail = parsed.ADMIN_SETUP_EMAIL || DEFAULT_ADMIN_EMAIL;
-  const adminPassword = parsed.ADMIN_SETUP_PASSWORD || DEFAULT_ADMIN_PASSWORD;
-
-  if (!parsed.ADMIN_SETUP_EMAIL) {
-    content = upsertEnvLine(content, 'ADMIN_SETUP_EMAIL', adminEmail);
-  }
-  if (!parsed.ADMIN_SETUP_PASSWORD) {
-    content = upsertEnvLine(content, 'ADMIN_SETUP_PASSWORD', adminPassword);
-  }
-
   fs.writeFileSync(devVarsPath, content, 'utf8');
 
   console.log('Applying local D1 SQL migrations...');
@@ -86,16 +63,7 @@ function setupLocal(): void {
     process.exit(res.status ?? 1);
   }
 
-  printAdminCredentials(adminEmail, adminPassword);
   console.log('Local setup complete. Start the app with: npm run dev:pages');
-}
-
-function showCredentials(): void {
-  const content = fs.existsSync(devVarsPath) ? fs.readFileSync(devVarsPath, 'utf8') : '';
-  const parsed = parseEnvFile(content);
-  const email = parsed.ADMIN_SETUP_EMAIL || DEFAULT_ADMIN_EMAIL;
-  const password = parsed.ADMIN_SETUP_PASSWORD || DEFAULT_ADMIN_PASSWORD;
-  printAdminCredentials(email, password);
 }
 
 function syncSecrets(projectName: string): void {
@@ -105,10 +73,8 @@ function syncSecrets(projectName: string): void {
   }
   const parsed = parseEnvFile(fs.readFileSync(devVarsPath, 'utf8'));
   const entries = Object.entries(parsed).filter(
-    ([key, val]) =>
-      val.length > 0 &&
-      val !== 'replace-with-a-32-char-random-secret-key' &&
-      !(key === 'ADMIN_SETUP_PASSWORD' && val === DEFAULT_ADMIN_PASSWORD),
+    ([, val]) =>
+      val.length > 0 && val !== 'replace-with-a-32-char-random-secret-key',
   );
 
   if (entries.length === 0) {
@@ -389,8 +355,6 @@ const projectName = process.argv[3] || 'atelier-proof';
 
 if (cmd === 'local') {
   setupLocal();
-} else if (cmd === 'credentials') {
-  showCredentials();
 } else if (cmd === 'secrets') {
   syncSecrets(projectName);
 } else if (cmd === 'test-s3') {
@@ -399,7 +363,7 @@ if (cmd === 'local') {
   void applyS3Cors();
 } else {
   console.log(
-    'Usage: node scripts/setup.ts <local|credentials|secrets|test-s3|cors-s3> [pages-project-name]',
+    'Usage: node scripts/setup.ts <local|secrets|test-s3|cors-s3> [pages-project-name]',
   );
   process.exit(1);
 }

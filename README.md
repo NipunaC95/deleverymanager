@@ -16,7 +16,7 @@ Production-ready freelance photo proofing, retouching review, and final delivery
 ## Core Workflows
 
 ### Photographer Admin (`/admin`)
-- **First-Time Setup / Sign In:** Creates the primary admin in D1 (`admins` table) or signs in via `PBKDF2` + `HttpOnly` cookie.
+- **Google SSO Sign In:** Authenticates via Google OAuth 2.0 + PKCE (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) with `ADMIN_ALLOWED_EMAILS` allowlist and signed `HttpOnly` JWT cookies.
 - **Gallery Creation & Watermark Studio:** Configure client name, shoot title, password, selection cap (`max_selections`), revision limit (`max_revision_rounds`), 4-digit `download_pin`, selection deadline, expiration date, and live-previewed text or PNG logo watermark (`center`, `bottom-right`, `diagonal-tile`, opacity).
 - **Drag-and-Drop Proofing Uploader:** Browser Web Worker stamps proofs & thumbnails and uploads directly to R2.
 - **Selection Export:** Copy Lightroom comma-separated filename lists, basenames, Capture One newline lists, or download `.csv` / `.txt`.

@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "setup:local": "node scripts/setup.ts local",
-    "admin:info": "node scripts/setup.ts credentials",
     "dev": "vite",
     "dev:pages": "npm run build && wrangler pages dev dist --r2 BUCKET",
     "build": "tsc --noEmit && tsc -p functions/tsconfig.json --noEmit && vite build",

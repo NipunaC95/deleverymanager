@@ -1,8 +1,12 @@
 # Copy to .dev.vars for local Wrangler development
 JWT_SECRET=replace-with-a-32-char-random-secret-key
-# Optional: Bootstrap initial photographer admin account if admins table is empty
-ADMIN_SETUP_EMAIL=studio@example.com
-ADMIN_SETUP_PASSWORD=change-this-password
+
+# Google SSO (OAuth 2.0 Web Client from Google Cloud Console)
+# Authorized redirect URI: https://<your-pages-domain>/api/admin/auth/google/callback
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Comma-separated studio Google emails allowed to sign into /admin (if blank, first Google user claims ownership)
+ADMIN_ALLOWED_EMAILS=
 
 # ------------------------------------------------------------------------------
 # Object Storage (Presigned URLs via aws4fetch — works with ANY S3-compatible host)

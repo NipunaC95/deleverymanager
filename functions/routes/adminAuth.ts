@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { eq, sql } from 'drizzle-orm';
 import * as schema from '../db/schema';
 import type { AppEnv } from '../types';
-import { hashPassword, verifyPassword } from '../lib/crypto';
+import { getJwtSecret, signJwt, verifyJwt } from '../lib/crypto';
 import {
   clearAdminCookie,
   issueAdminCookie,
@@ -11,99 +12,204 @@ import {
 
 export const adminAuthRoutes = new Hono<AppEnv>();
 
-async function ensureBootstrapAdminIfConfigured(c: {
-  env: AppEnv['Bindings'];
-  get: (key: 'db') => AppEnv['Variables']['db'];
-}): Promise<number> {
-  const db = c.get('db');
-  const countRows = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(schema.admins);
-  const count = Number(countRows[0]?.count ?? 0);
+const OAUTH_STATE_COOKIE = 'atelier_oauth_state';
 
-  if (
-    count === 0 &&
-    c.env.ADMIN_SETUP_EMAIL?.trim() &&
-    c.env.ADMIN_SETUP_PASSWORD?.trim()
-  ) {
-    const email = c.env.ADMIN_SETUP_EMAIL.trim().toLowerCase();
-    const passwordHash = await hashPassword(c.env.ADMIN_SETUP_PASSWORD.trim());
-    await db.insert(schema.admins).values({
-      id: crypto.randomUUID(),
-      email,
-      passwordHash,
-    });
-    return 1;
-  }
-  return count;
+interface OAuthStatePayload {
+  state: string;
+  codeVerifier: string;
 }
 
-adminAuthRoutes.get('/setup-status', async (c) => {
-  const count = await ensureBootstrapAdminIfConfigured(c);
-  return c.json({ needsSetup: count === 0 });
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function randomBase64Url(byteLength = 32): string {
+  return toBase64Url(crypto.getRandomValues(new Uint8Array(byteLength)));
+}
+
+async function sha256Base64Url(input: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  return toBase64Url(new Uint8Array(hash));
+}
+
+function getGoogleCallbackUrl(reqUrl: string): string {
+  return `${new URL(reqUrl).origin}/api/admin/auth/google/callback`;
+}
+
+function parseAllowedEmails(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.includes('@'));
+}
+
+adminAuthRoutes.get('/auth/config', (c) => {
+  const googleConfigured = Boolean(
+    c.env.GOOGLE_CLIENT_ID?.trim() && c.env.GOOGLE_CLIENT_SECRET?.trim(),
+  );
+  return c.json({
+    googleConfigured,
+    redirectUri: getGoogleCallbackUrl(c.req.url),
+  });
 });
 
-adminAuthRoutes.post('/setup', async (c) => {
-  const count = await ensureBootstrapAdminIfConfigured(c);
-  if (count > 0) {
-    return c.json({ error: 'Admin account already exists. Please sign in.' }, 409);
+adminAuthRoutes.get('/auth/google', async (c) => {
+  const clientId = c.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = c.env.GOOGLE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
+    return c.redirect('/admin/login?error=sso_not_configured');
   }
 
-  const body = await c.req.json<{ email?: string; password?: string }>();
-  const email = body.email?.trim().toLowerCase() ?? '';
-  const password = body.password ?? '';
+  const state = randomBase64Url(24);
+  const codeVerifier = randomBase64Url(32);
+  const codeChallenge = await sha256Base64Url(codeVerifier);
+  const redirectUri = getGoogleCallbackUrl(c.req.url);
 
-  if (!email.includes('@') || password.length < 8) {
-    return c.json(
-      { error: 'Valid email and password (minimum 8 characters) are required.' },
-      400,
-    );
+  const stateToken = await signJwt<OAuthStatePayload>(
+    { state, codeVerifier },
+    getJwtSecret(c.env.JWT_SECRET),
+    600,
+  );
+
+  const isHttps = new URL(c.req.url).protocol === 'https:';
+  setCookie(c, OAUTH_STATE_COOKIE, stateToken, {
+    httpOnly: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: 600,
+    secure: isHttps,
+  });
+
+  const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  authUrl.searchParams.set('client_id', clientId);
+  authUrl.searchParams.set('redirect_uri', redirectUri);
+  authUrl.searchParams.set('response_type', 'code');
+  authUrl.searchParams.set('scope', 'openid email profile');
+  authUrl.searchParams.set('state', state);
+  authUrl.searchParams.set('code_challenge', codeChallenge);
+  authUrl.searchParams.set('code_challenge_method', 'S256');
+  authUrl.searchParams.set('prompt', 'select_account');
+
+  return c.redirect(authUrl.toString());
+});
+
+adminAuthRoutes.get('/auth/google/callback', async (c) => {
+  const errorParam = c.req.query('error');
+  if (errorParam) {
+    return c.redirect(`/admin/login?error=${encodeURIComponent(errorParam)}`);
+  }
+
+  const code = c.req.query('code');
+  const state = c.req.query('state');
+  const stateCookie = getCookie(c, OAUTH_STATE_COOKIE);
+  deleteCookie(c, OAUTH_STATE_COOKIE, { path: '/' });
+
+  if (!code || !state || !stateCookie) {
+    return c.redirect('/admin/login?error=invalid_state');
+  }
+
+  const parsedState = await verifyJwt<OAuthStatePayload>(
+    stateCookie,
+    getJwtSecret(c.env.JWT_SECRET),
+  );
+  if (!parsedState || parsedState.state !== state) {
+    return c.redirect('/admin/login?error=invalid_state');
+  }
+
+  const clientId = c.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = c.env.GOOGLE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
+    return c.redirect('/admin/login?error=sso_not_configured');
+  }
+
+  const redirectUri = getGoogleCallbackUrl(c.req.url);
+  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+      grant_type: 'authorization_code',
+      code_verifier: parsedState.codeVerifier,
+    }),
+  });
+
+  if (!tokenRes.ok) {
+    return c.redirect('/admin/login?error=token_exchange_failed');
+  }
+
+  const tokenJson = (await tokenRes.json()) as { access_token?: string };
+  if (!tokenJson.access_token) {
+    return c.redirect('/admin/login?error=token_exchange_failed');
+  }
+
+  const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+  });
+  if (!userRes.ok) {
+    return c.redirect('/admin/login?error=userinfo_failed');
+  }
+
+  const profile = (await userRes.json()) as {
+    email?: string;
+    email_verified?: boolean;
+  };
+  const email = profile.email?.trim().toLowerCase() ?? '';
+  if (!email || !profile.email_verified) {
+    return c.redirect('/admin/login?error=unverified_email');
   }
 
   const db = c.get('db');
-  const id = crypto.randomUUID();
-  const passwordHash = await hashPassword(password);
-  await db.insert(schema.admins).values({ id, email, passwordHash });
+  const allowedList = parseAllowedEmails(c.env.ADMIN_ALLOWED_EMAILS);
 
-  await issueAdminCookie(c, { id, email });
-  return c.json({ admin: { id, email } }, 201);
-});
-
-adminAuthRoutes.post('/login', async (c) => {
-  await ensureBootstrapAdminIfConfigured(c);
-  const body = await c.req.json<{ email?: string; password?: string }>();
-  const email = body.email?.trim().toLowerCase() ?? '';
-  const password = body.password ?? '';
-
-  if (!email || !password) {
-    return c.json({ error: 'Email and password are required.' }, 400);
-  }
-
-  const db = c.get('db');
-  const rows = await db
+  const existingRows = await db
     .select()
     .from(schema.admins)
     .where(eq(schema.admins.email, email))
     .limit(1);
+  let admin = existingRows[0];
 
-  const admin = rows[0];
-  if (!admin) {
-    return c.json({ error: 'Invalid credentials.' }, 401);
-  }
-
-  const ok = await verifyPassword(password, admin.passwordHash);
-  if (!ok) {
-    return c.json({ error: 'Invalid credentials.' }, 401);
+  if (allowedList.length > 0) {
+    if (!allowedList.includes(email)) {
+      return c.redirect('/admin/login?error=unauthorized_email');
+    }
+    if (!admin) {
+      const id = crypto.randomUUID();
+      await db.insert(schema.admins).values({
+        id,
+        email,
+        passwordHash: 'google-sso',
+      });
+      admin = { id, email, passwordHash: 'google-sso', createdAt: new Date().toISOString() };
+    }
+  } else {
+    if (!admin) {
+      const countRows = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(schema.admins);
+      const adminCount = Number(countRows[0]?.count ?? 0);
+      if (adminCount > 0) {
+        return c.redirect('/admin/login?error=unauthorized_email');
+      }
+      const id = crypto.randomUUID();
+      await db.insert(schema.admins).values({
+        id,
+        email,
+        passwordHash: 'google-sso',
+      });
+      admin = { id, email, passwordHash: 'google-sso', createdAt: new Date().toISOString() };
+    }
   }
 
   await issueAdminCookie(c, { id: admin.id, email: admin.email });
-  return c.json({
-    admin: {
-      id: admin.id,
-      email: admin.email,
-      createdAt: admin.createdAt,
-    },
-  });
+  return c.redirect('/admin');
 });
 
 adminAuthRoutes.post('/logout', (c) => {

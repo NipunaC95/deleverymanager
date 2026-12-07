@@ -5,8 +5,11 @@ export interface Env {
   DB: D1Database;
   BUCKET?: R2Bucket;
   JWT_SECRET?: string;
-  ADMIN_SETUP_EMAIL?: string;
-  ADMIN_SETUP_PASSWORD?: string;
+
+  // Google SSO (OAuth 2.0 + PKCE)
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  ADMIN_ALLOWED_EMAILS?: string;
 
   // Generic S3-compatible storage (Backblaze B2, Supabase Storage, Tigris, MinIO, etc.)
   S3_ENDPOINT?: string;
