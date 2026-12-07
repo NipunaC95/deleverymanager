@@ -90,7 +90,13 @@ Cloudflare Pages + Cloudflare D1 are free with **no credit card required**. If y
    npm run deploy
    ```
 
-6. **Verify TypeScript & SCSS anytime:**
+6. **Automatic GitHub Actions CI/CD (`.github/workflows/deploy.yml`):**
+   Pushing to `main` or `cloudfare` automatically typechecks, builds, runs `db:migrate:remote`, and deploys to Cloudflare Pages.
+   Add two repository secrets in **GitHub → Settings → Secrets and variables → Actions**:
+   - `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare Account ID
+   - `CLOUDFLARE_API_TOKEN`: API token with **Account → Cloudflare Pages: Edit** and **Account → D1: Edit** permissions
+
+7. **Verify TypeScript & build anytime:**
    ```bash
    npm run typecheck
    npm run build
