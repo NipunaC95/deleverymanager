@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutGrid, LogOut, Settings } from 'lucide-react';
+import { CalendarDays, LayoutGrid, LogOut, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { NotificationBell } from '@/components/NotificationBell';
@@ -14,12 +14,13 @@ export interface AdminHeaderProps {
 export function AdminHeader({ adminEmail, onLogout }: AdminHeaderProps) {
   const location = useLocation();
   const isSettings = location.pathname.startsWith('/admin/settings');
-  const isGalleries = !isSettings;
+  const isCalendar = location.pathname.startsWith('/admin/calendar');
+  const isGalleries = !isSettings && !isCalendar;
 
   return (
     <header className="sticky top-0 z-30 min-h-[64px] border-b bg-card/95 py-2 backdrop-blur sm:h-[72px] sm:py-0">
       <div className="sf-container flex h-full flex-wrap items-center justify-between gap-2 sm:gap-4">
-        <div className="flex items-center gap-3 sm:gap-6">
+        <div className="flex items-center gap-2.5 sm:gap-6">
           <Link to="/admin" className="flex items-center gap-2.5 sm:gap-3">
             <span className="inline-flex size-7 items-center justify-center rounded-[6px] sf-graphite-surface font-mono text-xs font-semibold shadow-sm">
               DM
@@ -36,9 +37,20 @@ export function AdminHeader({ adminEmail, onLogout }: AdminHeaderProps) {
               variant={isGalleries ? 'secondary' : 'ghost'}
               className={cn('gap-1.5 px-2.5 sm:px-3', isGalleries && 'font-semibold')}
             >
-              <Link to="/admin">
+              <Link to="/admin" aria-label="Galleries">
                 <LayoutGrid className="size-3.5" />
-                <span className="hidden xs:inline sm:inline">Galleries</span>
+                <span className="hidden sm:inline">Galleries</span>
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant={isCalendar ? 'secondary' : 'ghost'}
+              className={cn('gap-1.5 px-2.5 sm:px-3', isCalendar && 'font-semibold')}
+            >
+              <Link to="/admin/calendar" aria-label="Calendar">
+                <CalendarDays className="size-3.5" />
+                <span className="hidden sm:inline">Calendar</span>
               </Link>
             </Button>
           </nav>
