@@ -36,8 +36,21 @@ async function sha256Base64Url(input: string): Promise<string> {
   return toBase64Url(new Uint8Array(hash));
 }
 
+function getCanonicalOrigin(reqUrl: string): string {
+  const url = new URL(reqUrl);
+  // Normalize per-deployment Cloudflare Pages hash URLs (<hash>.atelier-proof.pages.dev)
+  // to the stable production origin so Google OAuth redirect_uri always matches.
+  if (
+    url.hostname !== 'atelier-proof.pages.dev' &&
+    url.hostname.endsWith('.atelier-proof.pages.dev')
+  ) {
+    return 'https://atelier-proof.pages.dev';
+  }
+  return url.origin;
+}
+
 function getGoogleCallbackUrl(reqUrl: string): string {
-  return `${new URL(reqUrl).origin}/api/admin/auth/google/callback`;
+  return `${getCanonicalOrigin(reqUrl)}/api/admin/auth/google/callback`;
 }
 
 function parseAllowedEmails(raw?: string): string[] {
@@ -59,6 +72,12 @@ adminAuthRoutes.get('/auth/config', (c) => {
 });
 
 adminAuthRoutes.get('/auth/google', async (c) => {
+  const canonicalOrigin = getCanonicalOrigin(c.req.url);
+  const currentUrl = new URL(c.req.url);
+  if (currentUrl.origin !== canonicalOrigin) {
+    return c.redirect(`${canonicalOrigin}/api/admin/auth/google`);
+  }
+
   const clientId = c.env.GOOGLE_CLIENT_ID?.trim();
   const clientSecret = c.env.GOOGLE_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) {

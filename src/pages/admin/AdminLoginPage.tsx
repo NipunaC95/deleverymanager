@@ -190,10 +190,15 @@ export function AdminLoginPage() {
           )}
         </CardContent>
 
-        <CardFooter className="border-t pt-4">
+        <CardFooter className="flex-col items-start gap-2 border-t pt-4">
           <p className="text-xs text-muted-foreground">
             Secured with Google OAuth 2.0 + PKCE and signed HttpOnly JWT cookies.
           </p>
+          {redirectUri ? (
+            <p className="font-mono text-[11px] text-muted-foreground/80 break-all">
+              OAuth Callback: {redirectUri}
+            </p>
+          ) : null}
         </CardFooter>
       </Card>
     </main>
