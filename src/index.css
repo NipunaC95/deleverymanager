@@ -4,54 +4,82 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(0.99 0.002 85);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.965 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.965 0 0);
-  --muted-foreground: oklch(0.52 0 0);
-  --accent: oklch(0.965 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.905 0 0);
-  --input: oklch(0.905 0 0);
-  --ring: oklch(0.708 0 0);
-  --radius: 0.5rem;
+  /* SaaSFrame Light Palette */
+  --page: #f7f8fa;
+  --tile: #eff1f3;
+  --line: #e3e5e9;
+  --line-mid: #cfd2d7;
+  --line-strong: #7d828b;
+  --ink: #111318;
+  --ink-2: #4c515b;
+  --ink-3: #646973;
+
+  --sf-blue: #1f4fd6;
+  --sf-blue-soft: #e9edf8;
+  --sf-green: #147046;
+  --sf-green-soft: #e4f1ea;
+  --sf-orange: #a84e0b;
+  --sf-orange-soft: #f8ece2;
+  --sf-red: #b4321b;
+
+  --background: #f7f8fa;
+  --foreground: #111318;
+  --card: #ffffff;
+  --card-foreground: #111318;
+  --popover: #ffffff;
+  --popover-foreground: #111318;
+  --primary: #111318;
+  --primary-foreground: #ffffff;
+  --secondary: #eff1f3;
+  --secondary-foreground: #111318;
+  --muted: #eff1f3;
+  --muted-foreground: #646973;
+  --accent: #eff1f3;
+  --accent-foreground: #111318;
+  --destructive: #b4321b;
+  --destructive-foreground: #ffffff;
+  --border: #e3e5e9;
+  --input: #cfd2d7;
+  --ring: #1f4fd6;
+  --radius: 0.875rem; /* 14px (--radius-md) */
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.195 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.195 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.556 0 0);
+  /* SaaSFrame Graphite / Carbon Dark Palette */
+  --page: #0f1013;
+  --tile: #181a1f;
+  --line: #26282b;
+  --line-mid: #32363d;
+  --line-strong: #5d626c;
+  --ink: #f7f8fa;
+  --ink-2: #cfd2d7;
+  --ink-3: #9ca3af;
+
+  --background: #0f1013;
+  --foreground: #f7f8fa;
+  --card: #131416;
+  --card-foreground: #f7f8fa;
+  --popover: #181a1f;
+  --popover-foreground: #f7f8fa;
+  --primary: #f7f8fa;
+  --primary-foreground: #111318;
+  --secondary: #1c1e23;
+  --secondary-foreground: #f7f8fa;
+  --muted: #1c1e23;
+  --muted-foreground: #9ca3af;
+  --accent: #26282b;
+  --accent-foreground: #f7f8fa;
+  --destructive: #e04f36;
+  --destructive-foreground: #ffffff;
+  --border: #26282b;
+  --input: #32363d;
+  --ring: #4c7dff;
 }
 
 @theme inline {
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -71,10 +99,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 24px;
 }
 
 @layer base {
@@ -82,6 +110,61 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply bg-background text-foreground font-sans text-[15px] leading-[1.6] antialiased;
+    text-rendering: optimizeLegibility;
   }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+}
+
+.sf-container {
+  max-width: 1360px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+@media (min-width: 768px) {
+  .sf-container {
+    padding-left: 40px;
+    padding-right: 40px;
+  }
+}
+
+.sf-card-shadow {
+  box-shadow: 0 1px 2px rgba(17, 19, 24, 0.06), 0 6px 16px rgba(17, 19, 24, 0.05);
+}
+
+.sf-float-shadow {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 4px rgba(17, 19, 24, 0.05),
+    0 16px 40px rgba(17, 19, 24, 0.12);
+}
+
+.dark .sf-float-shadow {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 4px rgba(0, 0, 0, 0.35),
+    0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.sf-media-frame {
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(17, 19, 24, 0.1), 0 1px 2px rgba(17, 19, 24, 0.06);
+}
+
+.sf-bento-dot-bg {
+  background-image: radial-gradient(var(--line-mid) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.sf-graphite-surface {
+  background: radial-gradient(120% 140% at 30% 0%, #3a3e46 0%, #1c1e23 50%, #0f1013 100%);
+  color: #ffffff;
 }

@@ -70,7 +70,7 @@ export function AdminLoginPage() {
   if (checking) {
     return (
       <main className="grid min-h-screen place-items-center bg-background p-6">
-        <Card className="w-full max-w-md">
+        <Card className="w-full max-w-md rounded-[24px] sf-card-shadow">
           <CardHeader>
             <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
               Delivery Manager
@@ -84,15 +84,20 @@ export function AdminLoginPage() {
 
   return (
     <main className="relative grid min-h-screen place-items-center bg-background p-6">
-      <div className="absolute right-5 top-5">
+      <div className="absolute right-6 top-6">
         <ThemeToggle />
       </div>
-      <Card className="w-full max-w-md">
+      <Card className="w-full max-w-md rounded-[24px] sf-float-shadow">
         <CardHeader className="space-y-1.5">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-            Delivery Manager · Photographer Studio
-          </span>
-          <CardTitle className="font-serif text-3xl font-normal">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex size-6 items-center justify-center rounded-[6px] sf-graphite-surface font-mono text-[10px] font-semibold">
+              DM
+            </span>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+              Delivery Manager · Studio
+            </span>
+          </div>
+          <CardTitle className="text-3xl font-semibold tracking-[-0.02em]">
             {needsSetup ? 'Initialize Studio Admin' : 'Studio Sign In'}
           </CardTitle>
           <CardDescription>
@@ -117,6 +122,7 @@ export function AdminLoginPage() {
                 type="email"
                 required
                 autoComplete="email"
+                className="h-11 rounded-[10px]"
                 placeholder="studio@yourdomain.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -131,13 +137,14 @@ export function AdminLoginPage() {
                 required
                 minLength={needsSetup ? 8 : 1}
                 autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                className="h-11 rounded-[10px]"
                 placeholder={needsSetup ? 'Minimum 8 characters' : '••••••••'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
 
-            <Button type="submit" className="w-full" disabled={submitting}>
+            <Button type="submit" className="h-11 w-full rounded-full" disabled={submitting}>
               {submitting
                 ? 'Working…'
                 : needsSetup

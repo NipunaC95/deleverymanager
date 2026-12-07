@@ -619,8 +619,8 @@ export function AdminGalleryDetailPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
+      <header className="sticky top-0 z-30 h-[72px] border-b bg-card/95 backdrop-blur">
+        <div className="sf-container flex h-full flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Button asChild variant="ghost" size="sm">
               <Link to="/admin">
@@ -654,24 +654,26 @@ export function AdminGalleryDetailPage() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-5 py-7 pb-16">
+      <main className="sf-container flex w-full flex-1 flex-col gap-6 py-8 pb-20">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+          <div className="space-y-1">
+            <span className="font-mono text-[12px] uppercase tracking-wider text-muted-foreground">
               {gallery.clientName}
             </span>
-            <h1 className="font-serif text-4xl tracking-tight">{gallery.title}</h1>
+            <h1 className="text-3xl font-semibold tracking-[-0.02em] sm:text-[40px] sm:leading-[44px]">
+              {gallery.title}
+            </h1>
           </div>
           <div className="flex items-center gap-3">
             <GalleryStatusBadge status={gallery.status} />
-            <span className="font-mono text-xs text-muted-foreground">
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
               {selectedPhotos.length}/{gallery.maxSelections} selected · Round{' '}
               {gallery.currentRevisionRound}/{gallery.maxRevisionRounds}
             </span>
           </div>
         </div>
 
-        <Card>
+        <Card className="rounded-[14px] sf-card-shadow">
           <CardContent className="space-y-4 pt-5">
             <div className="flex flex-wrap gap-2">
               {GALLERY_STATUSES.map((st, idx) => (
@@ -737,8 +739,8 @@ export function AdminGalleryDetailPage() {
           <TabsContent value="proofs" className="mt-5 space-y-5">
             <div
               className={cn(
-                'flex cursor-pointer flex-col items-center gap-3 rounded-lg border-2 border-dashed p-8 text-center transition-colors hover:border-foreground/50 hover:bg-muted/40',
-                dragActive ? 'border-foreground bg-muted/50' : 'border-border',
+                'sf-bento-dot-bg flex cursor-pointer flex-col items-center gap-3 rounded-[24px] border-2 border-dashed p-10 text-center transition-colors hover:border-foreground/50',
+                dragActive ? 'border-foreground bg-secondary' : 'border-border bg-secondary/50',
               )}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -883,7 +885,7 @@ export function AdminGalleryDetailPage() {
                   <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                     Lightroom & Capture One Export
                   </span>
-                  <CardTitle className="font-serif text-3xl font-normal">
+                  <CardTitle className="text-2xl font-semibold tracking-[-0.02em]">
                     {selectedPhotos.length} Selected Photo
                     {selectedPhotos.length === 1 ? '' : 's'}
                   </CardTitle>

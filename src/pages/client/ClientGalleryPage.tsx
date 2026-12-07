@@ -462,15 +462,17 @@ export function ClientGalleryPage() {
   if (!data || !gallery) {
     return (
       <main className="relative grid min-h-screen place-items-center bg-background p-6">
-        <div className="absolute right-5 top-5">
+        <div className="absolute right-6 top-6">
           <ThemeToggle />
         </div>
-        <Card className="w-full max-w-md">
+        <Card className="w-full max-w-md rounded-[24px] sf-float-shadow">
           <CardHeader>
             <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
               {info.clientName}
             </span>
-            <CardTitle className="font-serif text-3xl font-normal">{info.title}</CardTitle>
+            <CardTitle className="text-3xl font-semibold tracking-[-0.02em]">
+              {info.title}
+            </CardTitle>
             <CardDescription>
               Enter your private gallery password to view proofs, review edits, or download final photography.
             </CardDescription>
@@ -537,13 +539,13 @@ export function ClientGalleryPage() {
         if (!isDeliveredPhase) e.preventDefault();
       }}
     >
-      <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-3.5">
-          <div>
+      <header className="sticky top-0 z-30 h-[72px] border-b bg-card/95 backdrop-blur">
+        <div className="sf-container flex h-full flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
             <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
               {gallery.clientName}
             </span>
-            <h1 className="font-serif text-3xl leading-none tracking-tight">
+            <h1 className="truncate text-2xl font-semibold leading-tight tracking-[-0.02em]">
               {gallery.title}
             </h1>
           </div>
@@ -600,7 +602,7 @@ export function ClientGalleryPage() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-5 py-7 pb-16">
+      <main className="sf-container flex w-full flex-1 flex-col gap-6 py-8 pb-20">
         {gallery.status === 'DRAFT' ? (
           <Card>
             <CardHeader>
@@ -800,7 +802,7 @@ export function ClientGalleryPage() {
                 <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                   Final Delivery Protection
                 </span>
-                <CardTitle className="font-serif text-2xl font-normal">
+                <CardTitle className="text-2xl font-semibold tracking-[-0.02em]">
                   Enter 4-Digit Download PIN
                 </CardTitle>
                 <CardDescription>
@@ -839,7 +841,7 @@ export function ClientGalleryPage() {
                     <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                       Final Clean Delivery
                     </span>
-                    <CardTitle className="font-serif text-3xl font-normal">
+                    <CardTitle className="text-2xl font-semibold tracking-[-0.02em]">
                       {downloads.length} Final Photograph
                       {downloads.length === 1 ? '' : 's'} Ready
                     </CardTitle>
@@ -932,7 +934,7 @@ export function ClientGalleryPage() {
       <Dialog open={submitModalOpen} onOpenChange={setSubmitModalOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="font-serif text-2xl font-normal">
+            <DialogTitle className="text-2xl font-semibold tracking-[-0.02em]">
               Submit Final Selection
             </DialogTitle>
             <DialogDescription>

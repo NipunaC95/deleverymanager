@@ -7,29 +7,29 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 const GALLERY_STYLE: Record<GalleryStatus, string> = {
-  DRAFT: 'border-border bg-secondary text-secondary-foreground',
+  DRAFT: 'border-border bg-secondary text-muted-foreground',
   PROOFING:
-    'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300',
+    'border-[#cfd9f5] bg-[#e9edf8] text-[#1f4fd6] dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300',
   SELECTION_SUBMITTED:
-    'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
+    'border-[#edd7c4] bg-[#f8ece2] text-[#a84e0b] dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
   EDITING:
-    'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300',
+    'border-[#cfd2d7] bg-[#e6e8ec] text-[#3a3e46] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200',
   IN_REVIEW:
-    'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
+    'border-[#edd7c4] bg-[#f8ece2] text-[#a84e0b] dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
   CHANGES_REQUESTED:
-    'border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300',
+    'border-[#f2c8d6] bg-[#ffe9f1] text-[#b4321b] dark:border-red-800 dark:bg-red-950/60 dark:text-red-300',
   APPROVED:
-    'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
+    'border-[#c4dfd1] bg-[#e4f1ea] text-[#147046] dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
   DELIVERED:
-    'border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200',
+    'border-[#b2d8c5] bg-[#e4f1ea] text-[#147046] dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200',
 };
 
 const PHOTO_STYLE: Record<PhotoApprovalStatus, string> = {
-  PENDING: 'border-border bg-secondary text-secondary-foreground',
+  PENDING: 'border-border bg-secondary text-muted-foreground',
   APPROVED:
-    'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
+    'border-[#c4dfd1] bg-[#e4f1ea] text-[#147046] dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
   CHANGES_REQUESTED:
-    'border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300',
+    'border-[#f2c8d6] bg-[#ffe9f1] text-[#b4321b] dark:border-red-800 dark:bg-red-950/60 dark:text-red-300',
 };
 
 const PHOTO_LABELS: Record<PhotoApprovalStatus, string> = {
@@ -39,14 +39,23 @@ const PHOTO_LABELS: Record<PhotoApprovalStatus, string> = {
 };
 
 export function GalleryStatusBadge({ status }: { status: GalleryStatus }) {
+  const showGreenDot = status === 'APPROVED' || status === 'DELIVERED' || status === 'PROOFING';
   return (
     <Badge
       variant="outline"
       className={cn(
-        'font-mono text-[11px] font-medium uppercase tracking-wider',
+        'h-6 gap-1.5 rounded-[6px] px-2 font-sans text-[12px] font-semibold leading-none',
         GALLERY_STYLE[status],
       )}
     >
+      {showGreenDot ? (
+        <span
+          className={cn(
+            'size-1.5 rounded-full',
+            status === 'PROOFING' ? 'bg-[#1f4fd6] dark:bg-blue-400' : 'bg-[#147046] dark:bg-emerald-400',
+          )}
+        />
+      ) : null}
       {GALLERY_STATUS_LABELS[status]}
     </Badge>
   );
@@ -57,7 +66,7 @@ export function PhotoApprovalBadge({ status }: { status: PhotoApprovalStatus }) 
     <Badge
       variant="outline"
       className={cn(
-        'font-mono text-[11px] font-medium uppercase tracking-wider',
+        'h-6 rounded-[6px] px-2 font-sans text-[12px] font-semibold leading-none',
         PHOTO_STYLE[status],
       )}
     >

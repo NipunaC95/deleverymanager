@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Copy, ExternalLink, LogOut, Plus, Trash2 } from 'lucide-react';
+import { Copy, ExternalLink, LogOut, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   DEFAULT_WATERMARK_CONFIG,
@@ -163,19 +163,25 @@ export function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-3.5">
-          <div className="flex items-baseline gap-3">
-            <span className="font-serif text-2xl tracking-tight">Delivery Manager</span>
-            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-              Studio Admin
+      <header className="sticky top-0 z-30 h-[72px] border-b bg-card/95 backdrop-blur">
+        <div className="sf-container flex h-full items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex size-7 items-center justify-center rounded-[6px] sf-graphite-surface font-mono text-xs font-semibold shadow-sm">
+              DM
             </span>
+            <span className="text-lg font-semibold tracking-tight">Delivery Manager</span>
+            <Badge
+              variant="secondary"
+              className="hidden h-6 rounded-[6px] px-2 font-mono text-[11px] sm:inline-flex"
+            >
+              Studio Admin
+            </Badge>
           </div>
           <div className="flex items-center gap-2.5">
             <ThemeToggle />
             <NotificationBell />
             {admin ? (
-              <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
+              <span className="hidden font-mono text-xs text-muted-foreground md:inline">
                 {admin.email}
               </span>
             ) : null}
@@ -186,28 +192,33 @@ export function AdminDashboardPage() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-5 py-8 pb-16">
+      <main className="sf-container flex w-full flex-1 flex-col gap-8 py-10 pb-24">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+          <div className="space-y-1">
+            <span className="font-mono text-[12px] uppercase tracking-wider text-muted-foreground">
               Client Galleries
             </span>
-            <h1 className="font-serif text-4xl tracking-tight">Production & Proofing</h1>
+            <h1 className="text-3xl font-semibold tracking-[-0.02em] sm:text-[40px] sm:leading-[44px]">
+              Production & Proofing
+            </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <Input
-              type="search"
-              className="w-60"
-              placeholder="Search shoot or client…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                className="h-10 w-64 rounded-full bg-secondary border-0 pl-9 pr-4 text-sm"
+                placeholder="Search shoot or client…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
             <Select
               value={statusFilter}
               onValueChange={(v) => setStatusFilter(v as GalleryStatus | 'ALL')}
             >
-              <SelectTrigger className="w-48">
+              <SelectTrigger className="h-10 w-48 rounded-full bg-card">
                 <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
@@ -219,22 +230,22 @@ export function AdminDashboardPage() {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={() => setCreateOpen(true)}>
+            <Button className="h-10 rounded-full px-4" onClick={() => setCreateOpen(true)}>
               <Plus className="size-4" /> New Gallery
             </Button>
           </div>
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="h-80 animate-pulse rounded-lg border bg-muted" />
+              <div key={n} className="h-80 animate-pulse rounded-[14px] border bg-secondary" />
             ))}
           </div>
         ) : filteredGalleries.length === 0 ? (
-          <Card className="py-12 text-center">
+          <Card className="rounded-[24px] py-14 text-center sf-card-shadow">
             <CardHeader>
-              <CardTitle className="font-serif text-2xl font-normal">
+              <CardTitle className="text-2xl font-semibold tracking-[-0.02em]">
                 No client galleries yet
               </CardTitle>
             </CardHeader>
@@ -242,34 +253,37 @@ export function AdminDashboardPage() {
               <p className="mx-auto max-w-md text-sm text-muted-foreground">
                 Create your first gallery to configure watermark stamps, selection caps, and upload proofs directly to object storage.
               </p>
-              <Button onClick={() => setCreateOpen(true)}>
+              <Button className="rounded-full" onClick={() => setCreateOpen(true)}>
                 <Plus className="size-4" /> Create First Gallery
               </Button>
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-x-[22px] gap-y-8 md:grid-cols-2 xl:grid-cols-3">
             {filteredGalleries.map((gallery) => (
-              <Card key={gallery.id} className="flex flex-col overflow-hidden py-0 gap-0">
+              <Card
+                key={gallery.id}
+                className="flex flex-col overflow-hidden rounded-[14px] p-0 gap-0 sf-card-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-0.5"
+              >
                 <Link
                   to={`/admin/galleries/${gallery.id}`}
-                  className="relative aspect-[16/10] border-b bg-muted block overflow-hidden"
+                  className="relative aspect-[16/10] border-b bg-secondary block overflow-hidden"
                 >
                   {gallery.coverThumbUrl ? (
                     <img
                       src={gallery.coverThumbUrl}
                       alt={gallery.title}
-                      className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
+                      className="h-full w-full object-cover object-top transition-transform duration-300 hover:scale-[1.03]"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center font-mono text-xs text-muted-foreground">
+                    <div className="sf-bento-dot-bg flex h-full w-full items-center justify-center font-mono text-xs text-muted-foreground">
                       NO PROOFS UPLOADED
                     </div>
                   )}
                   {(gallery.flaggedCount ?? 0) > 0 ? (
                     <Badge
                       variant="destructive"
-                      className="absolute left-2.5 top-2.5 font-mono text-[11px] shadow"
+                      className="absolute left-2.5 top-2.5 rounded-[6px] font-mono text-[11px] shadow"
                     >
                       ! {gallery.flaggedCount} photo{gallery.flaggedCount === 1 ? '' : 's'} with requests
                     </Badge>
@@ -282,7 +296,7 @@ export function AdminDashboardPage() {
                       {gallery.clientName}
                     </div>
                     <Link to={`/admin/galleries/${gallery.id}`}>
-                      <CardTitle className="truncate font-serif text-2xl font-normal hover:underline">
+                      <CardTitle className="truncate text-lg font-semibold hover:underline">
                         {gallery.title}
                       </CardTitle>
                     </Link>
@@ -293,26 +307,26 @@ export function AdminDashboardPage() {
                 <CardContent className="pb-4">
                   <div className="grid grid-cols-3 gap-2 border-y py-3">
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                         Photos
                       </div>
-                      <div className="font-mono text-sm font-medium">
+                      <div className="font-mono text-sm font-medium tabular-nums">
                         {gallery.photoCount ?? 0}
                       </div>
                     </div>
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                         Selected
                       </div>
-                      <div className="font-mono text-sm font-medium">
+                      <div className="font-mono text-sm font-medium tabular-nums">
                         {gallery.selectedCount ?? 0} / {gallery.maxSelections}
                       </div>
                     </div>
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                         Revisions
                       </div>
-                      <div className="font-mono text-sm font-medium">
+                      <div className="font-mono text-sm font-medium tabular-nums">
                         {gallery.currentRevisionRound} / {gallery.maxRevisionRounds}
                       </div>
                     </div>
@@ -344,7 +358,7 @@ export function AdminDashboardPage() {
                     >
                       <Trash2 className="size-4" />
                     </Button>
-                    <Button asChild size="sm">
+                    <Button asChild size="sm" className="rounded-full px-4">
                       <Link to={`/admin/galleries/${gallery.id}`}>Manage</Link>
                     </Button>
                   </div>
@@ -356,9 +370,9 @@ export function AdminDashboardPage() {
       </main>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto rounded-[14px] sf-float-shadow">
           <DialogHeader>
-            <DialogTitle className="font-serif text-2xl font-normal">
+            <DialogTitle className="text-2xl font-semibold tracking-[-0.02em]">
               New Client Gallery
             </DialogTitle>
           </DialogHeader>
