@@ -185,12 +185,12 @@ export function AdminDashboardPage() {
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative">
+          <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="search"
-                className="h-10 w-64 rounded-full bg-secondary border-0 pl-9 pr-4 text-sm"
+                className="h-10 w-full rounded-full bg-secondary border-0 pl-9 pr-4 text-sm"
                 placeholder="Search shoot or client…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -200,7 +200,7 @@ export function AdminDashboardPage() {
               value={statusFilter}
               onValueChange={(v) => setStatusFilter(v as GalleryStatus | 'ALL')}
             >
-              <SelectTrigger className="h-10 w-48 rounded-full bg-card">
+              <SelectTrigger className="h-10 w-full rounded-full bg-card sm:w-48">
                 <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
@@ -212,7 +212,10 @@ export function AdminDashboardPage() {
                 ))}
               </SelectContent>
             </Select>
-            <Button className="h-10 rounded-full px-4" onClick={() => setCreateOpen(true)}>
+            <Button
+              className="h-10 w-full rounded-full px-4 sm:w-auto"
+              onClick={() => setCreateOpen(true)}
+            >
               <Plus className="size-4" /> New Gallery
             </Button>
           </div>

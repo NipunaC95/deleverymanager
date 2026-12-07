@@ -549,13 +549,13 @@ export function ClientGalleryPage() {
         if (!isDeliveredPhase) e.preventDefault();
       }}
     >
-      <header className="sticky top-0 z-30 h-[72px] border-b bg-card/95 backdrop-blur">
-        <div className="sf-container flex h-full flex-wrap items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 min-h-[64px] border-b bg-card/95 py-2.5 backdrop-blur sm:h-[72px] sm:py-0">
+        <div className="sf-container flex h-full flex-wrap items-center justify-between gap-2.5 sm:gap-4">
           <div className="min-w-0">
             <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
               {gallery.clientName}
             </span>
-            <h1 className="truncate text-2xl font-semibold leading-tight tracking-[-0.02em]">
+            <h1 className="truncate text-xl font-semibold leading-tight tracking-[-0.02em] sm:text-2xl">
               {gallery.title}
             </h1>
           </div>
@@ -616,19 +616,19 @@ export function ClientGalleryPage() {
         {gallery.branding?.showSplashCover &&
         gallery.coverThumbUrl &&
         gallery.status !== 'DRAFT' ? (
-          <section className="sf-fade-up relative overflow-hidden rounded-[24px] border bg-zinc-950 text-white sf-float-shadow">
+          <section className="sf-fade-up relative overflow-hidden rounded-[20px] border bg-zinc-950 text-white sf-float-shadow sm:rounded-[24px]">
             <img
               src={gallery.coverThumbUrl}
               alt={gallery.title}
-              className="h-[340px] w-full object-cover opacity-45 sm:h-[420px]"
+              className="sf-ken-burns h-[280px] w-full object-cover opacity-45 sm:h-[380px] md:h-[420px]"
               draggable={false}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/55 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-6 sm:p-10">
-              <span className="font-mono text-xs uppercase tracking-widest text-zinc-300">
+            <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-5 sm:gap-3 sm:p-10">
+              <span className="font-mono text-[11px] uppercase tracking-widest text-zinc-300 sm:text-xs">
                 {gallery.branding.studioName} · {gallery.clientName}
               </span>
-              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-5xl">
+              <h2 className="text-2xl font-semibold tracking-[-0.02em] sm:text-5xl">
                 {gallery.title}
               </h2>
               {gallery.branding.welcomeNote ? (
@@ -806,15 +806,19 @@ export function ClientGalleryPage() {
               const pinCount = latest?.annotations.length ?? 0;
 
               return (
-                <Card key={photo.id} className="overflow-hidden py-0 gap-0">
+                <Card
+                  key={photo.id}
+                  style={{ animationDelay: `${Math.min(idx, 8) * 45}ms` }}
+                  className="sf-fade-up overflow-hidden rounded-[14px] py-0 gap-0 sf-card-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-1"
+                >
                   <div
-                    className="aspect-[4/3] cursor-pointer select-none bg-muted"
+                    className="group aspect-[4/3] cursor-pointer select-none overflow-hidden bg-muted"
                     onClick={() => setLightboxIndex(idx)}
                   >
                     <img
                       src={latest?.reviewUrl || photo.thumbUrl}
                       alt={photo.originalFilename}
-                      className="h-full w-full select-none object-cover"
+                      className="h-full w-full select-none object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       loading="lazy"
                       draggable={false}
                     />
@@ -940,11 +944,15 @@ export function ClientGalleryPage() {
               </Card>
 
               <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {downloads.map((asset) => {
+                {downloads.map((asset, idx) => {
                   const photo = photos.find((p) => p.id === asset.photoId);
                   const latestVer = photo?.versions[photo.versions.length - 1];
                   return (
-                    <Card key={asset.photoId} className="overflow-hidden py-0 gap-0">
+                    <Card
+                      key={asset.photoId}
+                      style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
+                      className="sf-fade-up overflow-hidden rounded-[14px] py-0 gap-0 sf-card-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-0.5"
+                    >
                       <img
                         src={latestVer?.reviewUrl || photo?.thumbUrl}
                         alt={asset.filename}

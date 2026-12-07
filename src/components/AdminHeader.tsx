@@ -17,39 +17,41 @@ export function AdminHeader({ adminEmail, onLogout }: AdminHeaderProps) {
   const isGalleries = !isSettings;
 
   return (
-    <header className="sticky top-0 z-30 h-[72px] border-b bg-card/95 backdrop-blur">
-      <div className="sf-container flex h-full items-center justify-between gap-4">
-        <div className="flex items-center gap-6">
-          <Link to="/admin" className="flex items-center gap-3">
+    <header className="sticky top-0 z-30 min-h-[64px] border-b bg-card/95 py-2 backdrop-blur sm:h-[72px] sm:py-0">
+      <div className="sf-container flex h-full flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-3 sm:gap-6">
+          <Link to="/admin" className="flex items-center gap-2.5 sm:gap-3">
             <span className="inline-flex size-7 items-center justify-center rounded-[6px] sf-graphite-surface font-mono text-xs font-semibold shadow-sm">
               DM
             </span>
-            <span className="text-lg font-semibold tracking-tight">Delivery Manager</span>
+            <span className="text-base font-semibold tracking-tight sm:text-lg">
+              Delivery Manager
+            </span>
           </Link>
 
-          <nav className="hidden items-center gap-1 sm:flex" aria-label="Studio navigation">
+          <nav className="flex items-center gap-1" aria-label="Studio navigation">
             <Button
               asChild
               size="sm"
               variant={isGalleries ? 'secondary' : 'ghost'}
-              className={cn('gap-1.5', isGalleries && 'font-semibold')}
+              className={cn('gap-1.5 px-2.5 sm:px-3', isGalleries && 'font-semibold')}
             >
               <Link to="/admin">
                 <LayoutGrid className="size-3.5" />
-                Galleries
+                <span className="hidden xs:inline sm:inline">Galleries</span>
               </Link>
             </Button>
           </nav>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <ThemeToggle />
           <NotificationBell />
           <Button
             asChild
             size="sm"
             variant={isSettings ? 'secondary' : 'outline'}
-            className={cn('gap-1.5', isSettings && 'font-semibold')}
+            className={cn('gap-1.5 px-2.5 sm:px-3', isSettings && 'font-semibold')}
           >
             <Link to="/admin/settings" aria-label="Studio Settings">
               <Settings className="size-3.5" />
@@ -64,7 +66,7 @@ export function AdminHeader({ adminEmail, onLogout }: AdminHeaderProps) {
               {adminEmail}
             </Badge>
           ) : null}
-          <Button variant="ghost" size="sm" onClick={onLogout}>
+          <Button variant="ghost" size="sm" onClick={onLogout} className="px-2.5 sm:px-3">
             <LogOut className="size-4" />
             <span className="hidden md:inline">Sign Out</span>
           </Button>

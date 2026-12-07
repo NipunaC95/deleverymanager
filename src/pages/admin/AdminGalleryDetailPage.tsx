@@ -703,8 +703,8 @@ export function AdminGalleryDetailPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 h-[72px] border-b bg-card/95 backdrop-blur">
-        <div className="sf-container flex h-full flex-wrap items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 min-h-[64px] border-b bg-card/95 py-2 backdrop-blur sm:h-[72px] sm:py-0">
+        <div className="sf-container flex h-full flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-3">
             <Button asChild variant="ghost" size="sm">
               <Link to="/admin">
@@ -803,7 +803,7 @@ export function AdminGalleryDetailPage() {
                 ) : null}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                 <span className="font-mono text-xs text-muted-foreground">
                   Override Stage:
                 </span>
@@ -811,7 +811,7 @@ export function AdminGalleryDetailPage() {
                   value={gallery.status}
                   onValueChange={(v) => handleStatusChange(v as GalleryStatus, true)}
                 >
-                  <SelectTrigger className="h-8 w-48">
+                  <SelectTrigger className="h-8 w-full sm:w-48">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -846,8 +846,10 @@ export function AdminGalleryDetailPage() {
           <TabsContent value="proofs" className="mt-5 space-y-5">
             <div
               className={cn(
-                'sf-bento-dot-bg flex cursor-pointer flex-col items-center gap-3 rounded-[24px] border-2 border-dashed p-10 text-center transition-colors hover:border-foreground/50',
-                dragActive ? 'border-foreground bg-secondary' : 'border-border bg-secondary/50',
+                'sf-bento-dot-bg flex cursor-pointer flex-col items-center gap-3 rounded-[24px] border-2 border-dashed p-6 text-center transition-all duration-200 hover:border-foreground/50 sm:p-10',
+                dragActive
+                  ? 'scale-[1.01] border-foreground bg-secondary shadow-md'
+                  : 'border-border bg-secondary/50',
               )}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -915,9 +917,13 @@ export function AdminGalleryDetailPage() {
               {photos.map((photo, idx) => {
                 const { isFlagged, openAnnotations } = getPhotoRequests(photo);
                 return (
-                  <Card key={photo.id} className="overflow-hidden py-0 gap-0">
+                  <Card
+                    key={photo.id}
+                    style={{ animationDelay: `${Math.min(idx, 10) * 30}ms` }}
+                    className="sf-fade-up overflow-hidden rounded-[14px] py-0 gap-0 sf-card-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-0.5"
+                  >
                     <div
-                      className="relative aspect-[4/3] cursor-pointer bg-muted"
+                      className="group relative aspect-[4/3] cursor-pointer overflow-hidden bg-muted"
                       onClick={() => {
                         setLightboxMode('proofing');
                         setLightboxIndex(idx);
@@ -926,11 +932,11 @@ export function AdminGalleryDetailPage() {
                       <img
                         src={photo.thumbUrl}
                         alt={photo.originalFilename}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                         loading="lazy"
                       />
                       {photo.isSelected ? (
-                        <Badge className="absolute left-2 top-2 font-mono text-[10px] uppercase">
+                        <Badge className="sf-pop-in absolute left-2 top-2 font-mono text-[10px] uppercase">
                           Selected
                         </Badge>
                       ) : null}
@@ -944,7 +950,7 @@ export function AdminGalleryDetailPage() {
                       ) : null}
                       {isFlagged ? (
                         <span
-                          className="absolute bottom-2 right-2 inline-flex size-7 items-center justify-center rounded-full border-2 border-white bg-red-600 font-mono text-sm font-bold text-white shadow"
+                          className="sf-pulse-ring absolute bottom-2 right-2 inline-flex size-7 items-center justify-center rounded-full border-2 border-white bg-red-600 font-mono text-sm font-bold text-white shadow"
                           title={`Client request: ${openAnnotations.length} open markup(s)`}
                         >
                           !
@@ -1169,7 +1175,7 @@ export function AdminGalleryDetailPage() {
                         />
                         {isFlagged ? (
                           <span
-                            className="absolute bottom-2 right-2 inline-flex size-7 items-center justify-center rounded-full border-2 border-white bg-red-600 font-mono text-sm font-bold text-white shadow"
+                            className="sf-pulse-ring absolute bottom-2 right-2 inline-flex size-7 items-center justify-center rounded-full border-2 border-white bg-red-600 font-mono text-sm font-bold text-white shadow"
                             title="Submitted client request requires editor attention"
                           >
                             !

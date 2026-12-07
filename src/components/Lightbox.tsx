@@ -373,12 +373,12 @@ export function Lightbox({
       aria-label={`Viewing ${photo.originalFilename}`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950 px-5 py-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Badge variant="outline" className="border-zinc-700 font-mono text-xs text-zinc-300">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950 px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <Badge variant="outline" className="shrink-0 border-zinc-700 font-mono text-xs text-zinc-300">
             {activeIndex + 1} / {photos.length}
           </Badge>
-          <span className="truncate font-mono text-sm text-zinc-100">
+          <span className="max-w-[160px] truncate font-mono text-xs text-zinc-100 sm:max-w-xs sm:text-sm">
             {photo.originalFilename}
           </span>
           {mode !== 'proofing' ? <PhotoApprovalBadge status={photo.approvalStatus} /> : null}
@@ -475,17 +475,17 @@ export function Lightbox({
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_340px]">
-        <div className="relative flex min-h-0 select-none items-center justify-center overflow-hidden px-12 py-4">
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[1fr_auto] lg:grid-cols-[1fr_340px] lg:grid-rows-1">
+        <div className="relative flex min-h-0 select-none items-center justify-center overflow-hidden px-3 py-2 sm:px-12 sm:py-4">
           <Button
             size="icon"
             variant="outline"
-            className="absolute left-3 top-1/2 z-20 -translate-y-1/2 rounded-full border-zinc-700 bg-zinc-900/90 text-zinc-100 hover:bg-zinc-800"
+            className="absolute left-1.5 top-1/2 z-20 size-8 -translate-y-1/2 rounded-full border-zinc-700 bg-zinc-900/90 text-zinc-100 hover:bg-zinc-800 sm:left-3 sm:size-10"
             disabled={activeIndex <= 0}
             onClick={() => onChangeIndex(activeIndex - 1)}
             aria-label="Previous photo"
           >
-            <ChevronLeft className="size-5" />
+            <ChevronLeft className="size-4 sm:size-5" />
           </Button>
 
           <div
@@ -499,9 +499,10 @@ export function Lightbox({
             onPointerUp={handlePointerUp}
           >
             <img
+              key={photo.id}
               src={displaySrc}
               alt={photo.originalFilename}
-              className="pointer-events-none max-h-[calc(100vh-150px)] w-auto max-w-full select-none object-contain"
+              className="sf-lightbox-img pointer-events-none max-h-[50vh] w-auto max-w-full select-none object-contain lg:max-h-[calc(100vh-140px)]"
               draggable={false}
             />
 
@@ -630,7 +631,7 @@ export function Lightbox({
                           data-markup-ui="true"
                           style={computeFloatingBoxStyle(ann.xPercent, ann.yPercent)}
                           className={cn(
-                            'sf-pop-in absolute z-20 flex w-60 select-text flex-col gap-1.5 rounded-md border bg-zinc-900/95 p-2.5 text-zinc-50 shadow-xl backdrop-blur-md',
+                            'sf-pop-in absolute z-20 flex w-48 select-text flex-col gap-1.5 rounded-md border bg-zinc-900/95 p-2.5 text-zinc-50 shadow-xl backdrop-blur-md sm:w-60',
                             isActive ? 'z-30 border-amber-400' : 'border-zinc-700',
                           )}
                           onClick={(e) => {
@@ -695,7 +696,7 @@ export function Lightbox({
                     <div
                       data-markup-ui="true"
                       style={computeFloatingBoxStyle(draftAnchor.x, draftAnchor.y)}
-                      className="sf-pop-in absolute z-30 flex w-64 select-text flex-col gap-2 rounded-md border border-amber-400 bg-zinc-900/95 p-3 text-zinc-50 shadow-2xl backdrop-blur-md"
+                      className="sf-pop-in absolute z-30 flex w-52 select-text flex-col gap-2 rounded-md border border-amber-400 bg-zinc-900/95 p-3 text-zinc-50 shadow-2xl backdrop-blur-md sm:w-64"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
@@ -752,16 +753,16 @@ export function Lightbox({
           <Button
             size="icon"
             variant="outline"
-            className="absolute right-3 top-1/2 z-20 -translate-y-1/2 rounded-full border-zinc-700 bg-zinc-900/90 text-zinc-100 hover:bg-zinc-800"
+            className="absolute right-1.5 top-1/2 z-20 size-8 -translate-y-1/2 rounded-full border-zinc-700 bg-zinc-900/90 text-zinc-100 hover:bg-zinc-800 sm:right-3 sm:size-10"
             disabled={activeIndex >= photos.length - 1}
             onClick={() => onChangeIndex(activeIndex + 1)}
             aria-label="Next photo"
           >
-            <ChevronRight className="size-5" />
+            <ChevronRight className="size-4 sm:size-5" />
           </Button>
         </div>
 
-        <aside className="flex flex-col gap-4 overflow-y-auto border-t border-zinc-800 bg-zinc-900 p-5 lg:border-l lg:border-t-0">
+        <aside className="flex max-h-[38vh] flex-col gap-4 overflow-y-auto border-t border-zinc-800 bg-zinc-900 p-4 sm:p-5 lg:max-h-none lg:border-l lg:border-t-0">
           {mode === 'proofing' ? (
             <>
               <div className="space-y-2">
