@@ -17,6 +17,7 @@ export const galleries = sqliteTable(
     slug: text('slug').notNull().unique(),
     title: text('title').notNull(),
     clientName: text('client_name').notNull(),
+    clientEmail: text('client_email'),
     passwordHash: text('password_hash').notNull(),
     status: text('status').notNull().default('DRAFT'),
     maxSelections: integer('max_selections').notNull().default(25),
@@ -26,6 +27,9 @@ export const galleries = sqliteTable(
     coverPhotoId: text('cover_photo_id'),
     selectionDeadline: text('selection_deadline'),
     expiresAt: text('expires_at'),
+    storageBytes: integer('storage_bytes').notNull().default(0),
+    brandingJson: text('branding_json'),
+    archivedAt: text('archived_at'),
     watermarkConfigJson: text('watermark_config_json').notNull(),
     createdAt: text('created_at')
       .notNull()
@@ -123,4 +127,22 @@ export const notifications = sqliteTable(
       .default(sql`(datetime('now'))`),
   },
   (table) => [index('idx_notifications_created').on(table.isRead, table.createdAt)],
+);
+
+export const downloadLogs = sqliteTable(
+  'download_logs',
+  {
+    id: text('id').primaryKey(),
+    galleryId: text('gallery_id')
+      .notNull()
+      .references(() => galleries.id, { onDelete: 'cascade' }),
+    photoId: text('photo_id').references(() => photos.id, { onDelete: 'set null' }),
+    filename: text('filename').notNull(),
+    variant: text('variant').notNull(),
+    userAgent: text('user_agent'),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [index('idx_download_logs_gallery').on(table.galleryId, table.createdAt)],
 );

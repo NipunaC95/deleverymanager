@@ -6,12 +6,21 @@ import { requireAdmin } from '../middleware/auth';
 import { hashPassword } from '../lib/crypto';
 import { buildR2Key, deleteStorageObject, isStorageConfigured, presignR2Put } from '../lib/r2';
 import { runInBackground } from '../lib/background';
-import { hydrateGalleryPhotos, parseWatermarkConfig, toGalleryDTO } from '../lib/galleryMapper';
+import { dispatchNotificationWebhook, sendResendEmail } from '../lib/notify';
 import {
+  hydrateGalleryPhotos,
+  parseBrandingConfig,
+  parseWatermarkConfig,
+  toGalleryDTO,
+} from '../lib/galleryMapper';
+import {
+  DEFAULT_BRANDING_CONFIG,
   DEFAULT_WATERMARK_CONFIG,
   GALLERY_STATUSES,
   VALID_ADMIN_TRANSITIONS,
+  type GalleryBrandingConfig,
   type GalleryStatus,
+  type NotificationType,
   type PresignUploadRequest,
   type WatermarkConfig,
 } from '@shared/types';
@@ -112,6 +121,7 @@ adminGalleryRoutes.post('/', async (c) => {
   const body = await c.req.json<{
     title?: string;
     clientName?: string;
+    clientEmail?: string | null;
     slug?: string;
     password?: string;
     maxSelections?: number;
@@ -119,6 +129,7 @@ adminGalleryRoutes.post('/', async (c) => {
     downloadPin?: string | null;
     selectionDeadline?: string | null;
     expiresAt?: string | null;
+    branding?: Partial<GalleryBrandingConfig>;
     watermarkConfig?: Partial<WatermarkConfig>;
   }>();
 
@@ -155,6 +166,10 @@ adminGalleryRoutes.post('/', async (c) => {
     ...body.watermarkConfig,
     opacity: Math.max(0.05, Math.min(1, Number(body.watermarkConfig?.opacity ?? 0.35))),
   };
+  const branding: GalleryBrandingConfig = {
+    ...DEFAULT_BRANDING_CONFIG,
+    ...body.branding,
+  };
 
   const id = crypto.randomUUID();
   const passwordHash = await hashPassword(password);
@@ -164,6 +179,7 @@ adminGalleryRoutes.post('/', async (c) => {
     slug,
     title,
     clientName,
+    clientEmail: body.clientEmail?.trim() || null,
     passwordHash,
     status: 'DRAFT',
     maxSelections,
@@ -172,6 +188,7 @@ adminGalleryRoutes.post('/', async (c) => {
     downloadPin,
     selectionDeadline: body.selectionDeadline || null,
     expiresAt: body.expiresAt || null,
+    brandingJson: JSON.stringify(branding),
     watermarkConfigJson: JSON.stringify(watermarkConfig),
   });
 
@@ -226,7 +243,32 @@ adminGalleryRoutes.get('/:id', async (c) => {
     selectedCount: photos.filter((p) => p.isSelected).length,
   });
 
-  return c.json({ gallery, photos });
+  const downloadLogs = await db
+    .select()
+    .from(schema.downloadLogs)
+    .where(eq(schema.downloadLogs.galleryId, row.id))
+    .orderBy(desc(schema.downloadLogs.createdAt))
+    .limit(100);
+
+  const notifRows = await db
+    .select()
+    .from(schema.notifications)
+    .where(eq(schema.notifications.galleryId, row.id))
+    .orderBy(desc(schema.notifications.createdAt))
+    .limit(50);
+
+  return c.json({
+    gallery,
+    photos,
+    downloadLogs,
+    notifications: notifRows.map((n) => ({
+      ...n,
+      type: n.type as NotificationType,
+      gallerySlug: row.slug,
+      galleryTitle: row.title,
+      clientName: row.clientName,
+    })),
+  });
 });
 
 adminGalleryRoutes.patch('/:id', async (c) => {
@@ -247,6 +289,7 @@ adminGalleryRoutes.patch('/:id', async (c) => {
   const body = await c.req.json<{
     title?: string;
     clientName?: string;
+    clientEmail?: string | null;
     password?: string;
     status?: GalleryStatus;
     forceStatus?: boolean;
@@ -256,6 +299,7 @@ adminGalleryRoutes.patch('/:id', async (c) => {
     coverPhotoId?: string | null;
     selectionDeadline?: string | null;
     expiresAt?: string | null;
+    branding?: Partial<GalleryBrandingConfig>;
     watermarkConfig?: Partial<WatermarkConfig>;
   }>();
 
@@ -271,6 +315,10 @@ adminGalleryRoutes.patch('/:id', async (c) => {
     const cn = body.clientName.trim();
     if (!cn) return c.json({ error: 'Client name cannot be empty.' }, 400);
     updates.clientName = cn;
+  }
+
+  if (body.clientEmail !== undefined) {
+    updates.clientEmail = body.clientEmail?.trim() || null;
   }
 
   if (body.password !== undefined && body.password.trim().length > 0) {
@@ -326,6 +374,14 @@ adminGalleryRoutes.patch('/:id', async (c) => {
 
   if (body.expiresAt !== undefined) {
     updates.expiresAt = body.expiresAt || null;
+  }
+
+  if (body.branding !== undefined) {
+    const currentBranding = parseBrandingConfig(existing.brandingJson);
+    updates.brandingJson = JSON.stringify({
+      ...currentBranding,
+      ...body.branding,
+    });
   }
 
   if (body.watermarkConfig !== undefined) {
@@ -509,6 +565,7 @@ adminGalleryRoutes.post('/:id/photos', async (c) => {
       sortOrder?: number;
       width?: number | null;
       height?: number | null;
+      sizeBytes?: number;
     }>;
   }>();
 
@@ -523,6 +580,7 @@ adminGalleryRoutes.post('/:id/photos', async (c) => {
   let nextSort = Number(maxSortRows[0]?.maxSort ?? -1) + 1;
 
   const insertedIds: string[] = [];
+  let addedBytes = 0;
   for (const item of body.photos) {
     const photoId = item.id || crypto.randomUUID();
     await db.insert(schema.photos).values({
@@ -538,6 +596,18 @@ adminGalleryRoutes.post('/:id/photos', async (c) => {
       height: item.height ?? null,
     });
     insertedIds.push(photoId);
+    if (typeof item.sizeBytes === 'number' && Number.isFinite(item.sizeBytes)) {
+      addedBytes += Math.max(0, Math.round(item.sizeBytes));
+    }
+  }
+
+  if (addedBytes > 0) {
+    await db
+      .update(schema.galleries)
+      .set({
+        storageBytes: sql`${schema.galleries.storageBytes} + ${addedBytes}`,
+      })
+      .where(eq(schema.galleries.id, id));
   }
 
   if (!gallery.coverPhotoId && insertedIds[0]) {
@@ -606,6 +676,7 @@ adminGalleryRoutes.post('/:id/photos/:photoId/versions', async (c) => {
     reviewR2Key: string;
     finalHiresR2Key?: string | null;
     finalWebR2Key?: string | null;
+    sizeBytes?: number;
   }>();
 
   if (!body.reviewR2Key) {
@@ -629,6 +700,15 @@ adminGalleryRoutes.post('/:id/photos/:photoId/versions', async (c) => {
     finalHiresR2Key: body.finalHiresR2Key ?? null,
     finalWebR2Key: body.finalWebR2Key ?? null,
   });
+
+  if (typeof body.sizeBytes === 'number' && body.sizeBytes > 0) {
+    await db
+      .update(schema.galleries)
+      .set({
+        storageBytes: sql`${schema.galleries.storageBytes} + ${Math.round(body.sizeBytes)}`,
+      })
+      .where(eq(schema.galleries.id, galleryId));
+  }
 
   // Reset photo approval back to PENDING when a new edited version arrives
   await db
@@ -733,5 +813,118 @@ adminGalleryRoutes.get('/:id/export-selections', async (c) => {
     lightroomBasenames,
     captureOneList,
     csv,
+  });
+});
+
+adminGalleryRoutes.post('/:id/archive-previews', async (c) => {
+  const db = c.get('db');
+  const id = c.req.param('id');
+
+  const rows = await db
+    .select()
+    .from(schema.galleries)
+    .where(eq(schema.galleries.id, id))
+    .limit(1);
+  const gallery = rows[0];
+  if (!gallery) {
+    return c.json({ error: 'Gallery not found.' }, 404);
+  }
+
+  if (gallery.status !== 'DELIVERED' && gallery.status !== 'APPROVED') {
+    return c.json(
+      { error: 'Archive cleanup is only available once the gallery is Approved or Delivered.' },
+      400,
+    );
+  }
+
+  const photoRows = await db
+    .select()
+    .from(schema.photos)
+    .where(eq(schema.photos.galleryId, id));
+
+  const keysToPurge: string[] = [];
+
+  for (const photo of photoRows) {
+    // Purge large proof image for unselected photos (keep thumbnail intact)
+    if (!photo.isSelected && photo.proofR2Key !== photo.thumbR2Key) {
+      keysToPurge.push(photo.proofR2Key);
+      await db
+        .update(schema.photos)
+        .set({ proofR2Key: photo.thumbR2Key })
+        .where(eq(schema.photos.id, photo.id));
+    }
+  }
+
+  const archivedAt = new Date().toISOString();
+  await db
+    .update(schema.galleries)
+    .set({ archivedAt })
+    .where(eq(schema.galleries.id, id));
+
+  if (keysToPurge.length > 0) {
+    runInBackground(
+      c,
+      Promise.allSettled(keysToPurge.map((key) => deleteStorageObject(c.env, key))),
+    );
+  }
+
+  return c.json({
+    ok: true,
+    archivedAt,
+    purgedCount: keysToPurge.length,
+  });
+});
+
+adminGalleryRoutes.post('/:id/send-reminder', async (c) => {
+  const db = c.get('db');
+  const origin = getOrigin(c.req.url);
+  const id = c.req.param('id');
+
+  const rows = await db
+    .select()
+    .from(schema.galleries)
+    .where(eq(schema.galleries.id, id))
+    .limit(1);
+  const gallery = rows[0];
+  if (!gallery) {
+    return c.json({ error: 'Gallery not found.' }, 404);
+  }
+
+  const shareUrl = `${origin}/g/${gallery.slug}`;
+  let emailResult: { sent: boolean; reason?: string } = {
+    sent: false,
+    reason: 'No client email set on this gallery',
+  };
+
+  if (gallery.clientEmail) {
+    emailResult = await sendResendEmail(c.env, {
+      to: gallery.clientEmail,
+      subject: `Gallery Update: ${gallery.title}`,
+      html: `<p>Hi ${gallery.clientName},</p><p>Your gallery <strong>${gallery.title}</strong> (${gallery.status}) is ready for you at <a href="${shareUrl}">${shareUrl}</a>.</p>${
+        gallery.selectionDeadline
+          ? `<p>Selection deadline: <strong>${gallery.selectionDeadline}</strong></p>`
+          : ''
+      }`,
+    });
+  }
+
+  runInBackground(
+    c,
+    dispatchNotificationWebhook(c.env, {
+      event: 'REMINDER',
+      galleryId: gallery.id,
+      slug: gallery.slug,
+      title: gallery.title,
+      clientName: gallery.clientName,
+      details: { shareUrl, emailSent: emailResult.sent },
+      timestamp: new Date().toISOString(),
+    }),
+  );
+
+  return c.json({
+    ok: true,
+    emailSent: emailResult.sent,
+    emailNote: emailResult.reason ?? null,
+    webhookDispatched: Boolean(c.env.NOTIFICATION_WEBHOOK_URL?.trim()),
   });
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  Archive,
   ArrowLeft,
   Check,
   Copy,
@@ -8,6 +9,7 @@ import {
   ExternalLink,
   ImagePlus,
   Layers,
+  Mail,
   Plus,
   Star,
   Trash2,
@@ -18,8 +20,11 @@ import {
   GALLERY_STATUSES,
   GALLERY_STATUS_LABELS,
   type AdminGalleryDetailResponse,
+  type DownloadLogDTO,
+  type GalleryBrandingConfig,
   type GalleryDTO,
   type GalleryStatus,
+  type NotificationDTO,
   type PhotoDTO,
   type PresignUploadResponse,
   type WatermarkConfig,
@@ -50,6 +55,15 @@ import { Progress } from '@/components/ui/progress';
 import { Slider } from '@/components/ui/slider';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { GalleryStatusBadge, PhotoApprovalBadge } from '@/components/StatusBadge';
 import { Lightbox } from '@/components/Lightbox';
 import { NotificationBell } from '@/components/NotificationBell';
@@ -57,7 +71,14 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { WatermarkPreview } from '@/components/WatermarkPreview';
 import { cn } from '@/lib/utils';
 
-type TabKey = 'proofs' | 'selections' | 'edits' | 'settings';
+type TabKey = 'proofs' | 'selections' | 'edits' | 'activity' | 'settings';
+
+function formatBytes(bytes: number): string {
+  if (bytes <= 0) return '0 MB';
+  const mb = bytes / (1024 * 1024);
+  if (mb < 1024) return `${mb.toFixed(1)} MB`;
+  return `${(mb / 1024).toFixed(2)} GB`;
+}
 
 interface UploadQueueItem {
   id: string;
@@ -95,9 +116,11 @@ export function AdminGalleryDetailPage() {
   const initialTab = (searchParams.get('tab') as TabKey | null) ?? 'proofs';
   const [gallery, setGallery] = useState<GalleryDTO | null>(null);
   const [photos, setPhotos] = useState<PhotoDTO[]>([]);
+  const [downloadLogs, setDownloadLogs] = useState<DownloadLogDTO[]>([]);
+  const [galleryNotifications, setGalleryNotifications] = useState<NotificationDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>(
-    ['proofs', 'selections', 'edits', 'settings'].includes(initialTab)
+    ['proofs', 'selections', 'edits', 'activity', 'settings'].includes(initialTab)
       ? initialTab
       : 'proofs',
   );
@@ -105,7 +128,10 @@ export function AdminGalleryDetailPage() {
 
   useEffect(() => {
     const tabParam = searchParams.get('tab') as TabKey | null;
-    if (tabParam && ['proofs', 'selections', 'edits', 'settings'].includes(tabParam)) {
+    if (
+      tabParam &&
+      ['proofs', 'selections', 'edits', 'activity', 'settings'].includes(tabParam)
+    ) {
       setActiveTab(tabParam);
     }
   }, [searchParams]);
@@ -122,12 +148,14 @@ export function AdminGalleryDetailPage() {
   const [settingsForm, setSettingsForm] = useState<{
     title: string;
     clientName: string;
+    clientEmail: string;
     password: string;
     maxSelections: number;
     maxRevisionRounds: number;
     downloadPin: string;
     selectionDeadline: string;
     expiresAt: string;
+    branding: GalleryBrandingConfig;
     watermarkConfig: WatermarkConfig;
   } | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -144,12 +172,14 @@ export function AdminGalleryDetailPage() {
     setSettingsForm({
       title: g.title,
       clientName: g.clientName,
+      clientEmail: g.clientEmail ?? '',
       password: '',
       maxSelections: g.maxSelections,
       maxRevisionRounds: g.maxRevisionRounds,
       downloadPin: g.downloadPin ?? '',
       selectionDeadline: g.selectionDeadline ?? '',
       expiresAt: g.expiresAt ?? '',
+      branding: g.branding,
       watermarkConfig: g.watermarkConfig,
     });
   }, []);
@@ -160,6 +190,8 @@ export function AdminGalleryDetailPage() {
       const data = await apiFetch<AdminGalleryDetailResponse>(`/api/admin/galleries/${id}`);
       setGallery(data.gallery);
       setPhotos(data.photos);
+      setDownloadLogs(data.downloadLogs ?? []);
+      setGalleryNotifications(data.notifications ?? []);
       syncSettingsFromGallery(data.gallery);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -282,6 +314,7 @@ export function AdminGalleryDetailPage() {
       thumbR2Key: string;
       width: number;
       height: number;
+      sizeBytes: number;
     }> = [];
 
     for (let i = 0; i < imageFiles.length; i += 1) {
@@ -344,6 +377,7 @@ export function AdminGalleryDetailPage() {
           thumbR2Key: thumbPresign.key,
           width: processed.width,
           height: processed.height,
+          sizeBytes: processed.proofBlob.size + (processed.thumbBlob?.size ?? 0),
         });
 
         updateItem({ stage: 'done', progress: 100 });
@@ -479,6 +513,10 @@ export function AdminGalleryDetailPage() {
         finalWebR2Key = webPresign.key;
       }
 
+      let totalVersionBytes = reviewBlob.size;
+      if (hiresSource) totalVersionBytes += hiresSource.size;
+      if (versionWebFile) totalVersionBytes += versionWebFile.size;
+
       await apiFetch(`/api/admin/galleries/${gallery.id}/photos/${photo.id}/versions`, {
         method: 'POST',
         body: JSON.stringify({
@@ -486,6 +524,7 @@ export function AdminGalleryDetailPage() {
           reviewR2Key: reviewPresign.key,
           finalHiresR2Key,
           finalWebR2Key,
+          sizeBytes: totalVersionBytes,
         }),
       });
 
@@ -577,12 +616,14 @@ export function AdminGalleryDetailPage() {
           body: JSON.stringify({
             title: settingsForm.title,
             clientName: settingsForm.clientName,
+            clientEmail: settingsForm.clientEmail.trim() || null,
             password: settingsForm.password || undefined,
             maxSelections: settingsForm.maxSelections,
             maxRevisionRounds: settingsForm.maxRevisionRounds,
             downloadPin: settingsForm.downloadPin.trim() || null,
             selectionDeadline: settingsForm.selectionDeadline || null,
             expiresAt: settingsForm.expiresAt || null,
+            branding: settingsForm.branding,
             watermarkConfig: wmToPersist,
           }),
         },
@@ -602,6 +643,47 @@ export function AdminGalleryDetailPage() {
       toast.error(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleSendReminder = async () => {
+    if (!gallery) return;
+    try {
+      const res = await apiFetch<{
+        emailSent: boolean;
+        emailNote: string | null;
+        webhookDispatched: boolean;
+      }>(`/api/admin/galleries/${gallery.id}/send-reminder`, { method: 'POST' });
+      if (res.emailSent) {
+        toast.success('Reminder email sent to client');
+      } else if (res.webhookDispatched) {
+        toast.success(`Webhook dispatched (${res.emailNote ?? 'email skipped'})`);
+      } else {
+        toast.info(res.emailNote ?? 'Configure RESEND_API_KEY or client email to send emails.');
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Reminder failed');
+    }
+  };
+
+  const handleArchivePreviews = async () => {
+    if (!gallery) return;
+    if (
+      !window.confirm(
+        'Purge full-size proofs of unselected photos from storage? Selected finals and thumbnails stay intact.',
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await apiFetch<{ purgedCount: number; archivedAt: string }>(
+        `/api/admin/galleries/${gallery.id}/archive-previews`,
+        { method: 'POST' },
+      );
+      setGallery((prev) => (prev ? { ...prev, archivedAt: res.archivedAt } : prev));
+      toast.success(`Archived gallery and purged ${res.purgedCount} unselected proof(s)`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Archive failed');
     }
   };
 
@@ -668,7 +750,8 @@ export function AdminGalleryDetailPage() {
             <GalleryStatusBadge status={gallery.status} />
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
               {selectedPhotos.length}/{gallery.maxSelections} selected · Round{' '}
-              {gallery.currentRevisionRound}/{gallery.maxRevisionRounds}
+              {gallery.currentRevisionRound}/{gallery.maxRevisionRounds} ·{' '}
+              {formatBytes(gallery.storageBytes ?? 0)}
             </span>
           </div>
         </div>
@@ -697,6 +780,20 @@ export function AdminGalleryDetailPage() {
                 <Button size="sm" variant="outline" onClick={handleGrantExtraRound}>
                   <Plus className="size-3.5" /> Grant +1 Revision Round
                 </Button>
+                <Button size="sm" variant="outline" onClick={handleSendReminder}>
+                  <Mail className="size-3.5" /> Send Reminder
+                </Button>
+                {gallery.status === 'APPROVED' || gallery.status === 'DELIVERED' ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(gallery.archivedAt)}
+                    onClick={handleArchivePreviews}
+                  >
+                    <Archive className="size-3.5" />{' '}
+                    {gallery.archivedAt ? 'Archived' : 'Purge Unselected Proofs'}
+                  </Button>
+                ) : null}
               </div>
 
               <div className="flex items-center gap-2">
@@ -732,6 +829,9 @@ export function AdminGalleryDetailPage() {
             <TabsTrigger value="edits">
               Edits & Versions ({reviewPhotos.length})
               {flaggedReviewPhotos.length > 0 ? ` · ! ${flaggedReviewPhotos.length}` : ''}
+            </TabsTrigger>
+            <TabsTrigger value="activity">
+              Activity & Downloads ({downloadLogs.length})
             </TabsTrigger>
             <TabsTrigger value="settings">Settings & Watermark</TabsTrigger>
           </TabsList>
@@ -1220,6 +1320,88 @@ export function AdminGalleryDetailPage() {
             )}
           </TabsContent>
 
+          <TabsContent value="activity" className="mt-5 space-y-6">
+            <Card className="rounded-[14px] sf-card-shadow">
+              <CardHeader>
+                <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Delivery Proof & Audit Trail
+                </span>
+                <CardTitle className="text-2xl font-semibold tracking-[-0.02em]">
+                  Client Download Log ({downloadLogs.length})
+                </CardTitle>
+                <CardDescription>
+                  Every individual high-res, web-size, and bulk ZIP download is recorded automatically.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {downloadLogs.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No downloads recorded yet.
+                  </p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Asset / Archive</TableHead>
+                        <TableHead>Variant</TableHead>
+                        <TableHead>Device / Client</TableHead>
+                        <TableHead className="text-right">Downloaded At</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {downloadLogs.map((log) => (
+                        <TableRow key={log.id}>
+                          <TableCell className="font-mono text-xs">{log.filename}</TableCell>
+                          <TableCell>
+                            <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+                              {log.variant}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="max-w-xs truncate text-xs text-muted-foreground">
+                            {log.userAgent || 'Browser'}
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-xs text-muted-foreground">
+                            {new Date(log.createdAt).toLocaleString()}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-[14px] sf-card-shadow">
+              <CardHeader>
+                <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Submission History
+                </span>
+                <CardTitle className="text-xl font-semibold tracking-[-0.02em]">
+                  Gallery Activity Timeline ({galleryNotifications.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {galleryNotifications.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No client submissions yet.</p>
+                ) : (
+                  <div className="divide-y rounded-md border">
+                    {galleryNotifications.map((n) => (
+                      <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                        <div className="space-y-0.5">
+                          <div className="text-sm font-medium">{n.title}</div>
+                          <div className="text-xs text-muted-foreground">{n.message}</div>
+                        </div>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {new Date(n.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
           <TabsContent value="settings" className="mt-5">
             {settingsForm ? (
               <form
@@ -1259,6 +1441,19 @@ export function AdminGalleryDetailPage() {
                           }
                         />
                       </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="st-email">Client Email (for reminder emails)</Label>
+                      <Input
+                        id="st-email"
+                        type="email"
+                        placeholder="client@example.com"
+                        value={settingsForm.clientEmail}
+                        onChange={(e) =>
+                          setSettingsForm({ ...settingsForm, clientEmail: e.target.value })
+                        }
+                      />
                     </div>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1356,6 +1551,59 @@ export function AdminGalleryDetailPage() {
                           }
                         />
                       </div>
+                    </div>
+
+                    <div className="space-y-3 rounded-[10px] border bg-secondary/40 p-4">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                        Branded Client Splash Cover
+                      </span>
+                      <div className="space-y-2">
+                        <Label htmlFor="st-studio">Studio Display Name</Label>
+                        <Input
+                          id="st-studio"
+                          value={settingsForm.branding.studioName}
+                          onChange={(e) =>
+                            setSettingsForm({
+                              ...settingsForm,
+                              branding: {
+                                ...settingsForm.branding,
+                                studioName: e.target.value,
+                              },
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="st-welcome">Welcome Note</Label>
+                        <Textarea
+                          id="st-welcome"
+                          value={settingsForm.branding.welcomeNote}
+                          onChange={(e) =>
+                            setSettingsForm({
+                              ...settingsForm,
+                              branding: {
+                                ...settingsForm.branding,
+                                welcomeNote: e.target.value,
+                              },
+                            })
+                          }
+                        />
+                      </div>
+                      <label className="flex items-center gap-2 text-xs">
+                        <Checkbox
+                          checked={settingsForm.branding.showSplashCover}
+                          onCheckedChange={(c) =>
+                            setSettingsForm({
+                              ...settingsForm,
+                              branding: {
+                                ...settingsForm.branding,
+                                showSplashCover: Boolean(c),
+                              },
+                            })
+                          }
+                        />
+                        Show full-bleed Splash Cover hero above client gallery
+                      </label>
                     </div>
 
                     <Button type="submit" disabled={savingSettings}>

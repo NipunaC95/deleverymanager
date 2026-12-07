@@ -59,11 +59,25 @@ export interface AdminRecord {
   createdAt: string;
 }
 
+export interface GalleryBrandingConfig {
+  studioName: string;
+  showSplashCover: boolean;
+  welcomeNote: string;
+}
+
+export const DEFAULT_BRANDING_CONFIG: GalleryBrandingConfig = {
+  studioName: 'Delivery Manager Studio',
+  showSplashCover: true,
+  welcomeNote:
+    'Browse your proofs, select your favorites, and mark any retouching requests directly on the frame.',
+};
+
 export interface GalleryDTO {
   id: string;
   slug: string;
   title: string;
   clientName: string;
+  clientEmail?: string | null;
   status: GalleryStatus;
   maxSelections: number;
   maxRevisionRounds: number;
@@ -74,11 +88,26 @@ export interface GalleryDTO {
   coverThumbUrl: string | null;
   selectionDeadline: string | null;
   expiresAt: string | null;
+  storageBytes: number;
+  archivedAt: string | null;
+  branding: GalleryBrandingConfig;
   watermarkConfig: WatermarkConfig;
   createdAt: string;
   photoCount?: number;
   selectedCount?: number;
   flaggedCount?: number;
+}
+
+export type DownloadVariant = 'hires' | 'web' | 'zip-hires' | 'zip-web';
+
+export interface DownloadLogDTO {
+  id: string;
+  galleryId: string;
+  photoId: string | null;
+  filename: string;
+  variant: DownloadVariant;
+  userAgent: string | null;
+  createdAt: string;
 }
 
 export type NotificationType =
@@ -166,6 +195,8 @@ export interface PresignUploadResponse {
 export interface AdminGalleryDetailResponse {
   gallery: GalleryDTO;
   photos: PhotoDTO[];
+  downloadLogs: DownloadLogDTO[];
+  notifications: NotificationDTO[];
 }
 
 export interface ClientGalleryResponse {

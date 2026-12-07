@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useParams } from 'react-router-dom';
 import {
   Archive,
+  ArrowDown,
   Check,
   Download,
   Lock,
@@ -14,6 +15,7 @@ import type {
   AnnotationDTO,
   AnnotationPoint,
   ClientGalleryResponse,
+  DownloadVariant,
   FinalDownloadAsset,
   PhotoApprovalStatus,
   PhotoDTO,
@@ -389,15 +391,23 @@ export function ClientGalleryPage() {
     }
   };
 
+  const logDownload = useCallback(
+    (filename: string, variant: DownloadVariant, photoId?: string | null) => {
+      if (!slug) return;
+      void apiFetch(`/api/g/${slug}/downloads/log`, {
+        method: 'POST',
+        body: JSON.stringify({ filename, variant, photoId: photoId ?? null }),
+      }).catch(() => {});
+    },
+    [slug],
+  );
+
   const handleZipDownload = async (variant: 'hires' | 'web') => {
     if (!gallery || zipProgress) return;
+    const zipFilename = `${gallery.slug}-${variant}.zip`;
     try {
-      await downloadAssetsAsZip(
-        downloads,
-        variant,
-        `${gallery.slug}-${variant}.zip`,
-        setZipProgress,
-      );
+      await downloadAssetsAsZip(downloads, variant, zipFilename, setZipProgress);
+      logDownload(zipFilename, variant === 'hires' ? 'zip-hires' : 'zip-web', null);
       toast.success('ZIP download ready');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'ZIP download failed');
@@ -603,6 +613,47 @@ export function ClientGalleryPage() {
       </header>
 
       <main className="sf-container flex w-full flex-1 flex-col gap-6 py-8 pb-20">
+        {gallery.branding?.showSplashCover &&
+        gallery.coverThumbUrl &&
+        gallery.status !== 'DRAFT' ? (
+          <section className="sf-fade-up relative overflow-hidden rounded-[24px] border bg-zinc-950 text-white sf-float-shadow">
+            <img
+              src={gallery.coverThumbUrl}
+              alt={gallery.title}
+              className="h-[340px] w-full object-cover opacity-45 sm:h-[420px]"
+              draggable={false}
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/55 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-6 sm:p-10">
+              <span className="font-mono text-xs uppercase tracking-widest text-zinc-300">
+                {gallery.branding.studioName} · {gallery.clientName}
+              </span>
+              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-5xl">
+                {gallery.title}
+              </h2>
+              {gallery.branding.welcomeNote ? (
+                <p className="max-w-2xl text-sm leading-relaxed text-zinc-200 sm:text-base">
+                  {gallery.branding.welcomeNote}
+                </p>
+              ) : null}
+              <div className="pt-2">
+                <Button
+                  size="sm"
+                  className="rounded-full bg-white text-zinc-950 hover:bg-zinc-200"
+                  onClick={() => {
+                    document
+                      .getElementById('gallery-workspace')
+                      ?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  Enter Gallery <ArrowDown className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        <div id="gallery-workspace" />
         {gallery.status === 'DRAFT' ? (
           <Card>
             <CardHeader>
@@ -686,19 +737,20 @@ export function ClientGalleryPage() {
               {visibleProofs.map((photo, idx) => (
                 <Card
                   key={photo.id}
+                  style={{ animationDelay: `${Math.min(idx, 10) * 35}ms` }}
                   className={cn(
-                    'mb-4 break-inside-avoid overflow-hidden py-0 gap-0 transition-shadow',
+                    'sf-fade-up mb-4 break-inside-avoid overflow-hidden rounded-[14px] py-0 gap-0 sf-card-shadow transition-all duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-0.5',
                     photo.isSelected && 'ring-2 ring-foreground',
                   )}
                 >
                   <div
-                    className="relative cursor-zoom-in select-none bg-muted"
+                    className="group relative cursor-zoom-in select-none overflow-hidden bg-muted"
                     onClick={() => setLightboxIndex(idx)}
                   >
                     <img
                       src={photo.thumbUrl}
                       alt={photo.originalFilename}
-                      className="block h-auto w-full select-none"
+                      className="block h-auto w-full select-none transition-transform duration-300 group-hover:scale-[1.02]"
                       loading="lazy"
                       draggable={false}
                     />
@@ -706,8 +758,8 @@ export function ClientGalleryPage() {
                       <button
                         type="button"
                         className={cn(
-                          'absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full border-2 border-white/90 text-white transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-40',
-                          photo.isSelected ? 'bg-foreground' : 'bg-zinc-950/60',
+                          'absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full border-2 border-white/90 text-white transition-transform duration-200 hover:scale-110 disabled:cursor-not-allowed disabled:opacity-40',
+                          photo.isSelected ? 'sf-pop-in bg-foreground' : 'bg-zinc-950/60',
                         )}
                         disabled={!photo.isSelected && selectedCount >= gallery.maxSelections}
                         onClick={(e) => {
@@ -908,14 +960,26 @@ export function ClientGalleryPage() {
                         <div className="flex flex-wrap gap-2">
                           {asset.hiresUrl ? (
                             <Button asChild size="sm">
-                              <a href={asset.hiresUrl} download>
+                              <a
+                                href={asset.hiresUrl}
+                                download
+                                onClick={() =>
+                                  logDownload(asset.filename, 'hires', asset.photoId)
+                                }
+                              >
                                 <Download className="size-3.5" /> High-Res
                               </a>
                             </Button>
                           ) : null}
                           {asset.webUrl ? (
                             <Button asChild size="sm" variant="outline">
-                              <a href={asset.webUrl} download>
+                              <a
+                                href={asset.webUrl}
+                                download
+                                onClick={() =>
+                                  logDownload(asset.filename, 'web', asset.photoId)
+                                }
+                              >
                                 <Download className="size-3.5" /> Web-Size
                               </a>
                             </Button>

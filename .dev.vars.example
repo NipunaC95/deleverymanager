@@ -36,3 +36,7 @@ S3_SECRET_ACCESS_KEY=
 
 # Optional: Webhook URL called when a client submits selection or revision requests
 NOTIFICATION_WEBHOOK_URL=
+
+# Optional: Resend API key for transactional email reminders (https://resend.com)
+RESEND_API_KEY=
+RESEND_FROM_EMAIL=Delivery Manager <onboarding@resend.dev>

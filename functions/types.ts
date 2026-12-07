@@ -22,6 +22,8 @@ export interface Env {
   R2_BUCKET_NAME?: string;
 
   NOTIFICATION_WEBHOOK_URL?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
 }
 
 export interface AppVariables {

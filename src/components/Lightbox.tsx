@@ -367,7 +367,7 @@ export function Lightbox({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-zinc-950/95 text-zinc-50 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex flex-col bg-zinc-950/95 text-zinc-50 backdrop-blur-sm animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
       aria-label={`Viewing ${photo.originalFilename}`}
@@ -630,7 +630,7 @@ export function Lightbox({
                           data-markup-ui="true"
                           style={computeFloatingBoxStyle(ann.xPercent, ann.yPercent)}
                           className={cn(
-                            'absolute z-20 flex w-60 select-text flex-col gap-1.5 rounded-md border bg-zinc-900/95 p-2.5 text-zinc-50 shadow-xl backdrop-blur-md',
+                            'sf-pop-in absolute z-20 flex w-60 select-text flex-col gap-1.5 rounded-md border bg-zinc-900/95 p-2.5 text-zinc-50 shadow-xl backdrop-blur-md',
                             isActive ? 'z-30 border-amber-400' : 'border-zinc-700',
                           )}
                           onClick={(e) => {
@@ -695,7 +695,7 @@ export function Lightbox({
                     <div
                       data-markup-ui="true"
                       style={computeFloatingBoxStyle(draftAnchor.x, draftAnchor.y)}
-                      className="absolute z-30 flex w-64 select-text flex-col gap-2 rounded-md border border-amber-400 bg-zinc-900/95 p-3 text-zinc-50 shadow-2xl backdrop-blur-md"
+                      className="sf-pop-in absolute z-30 flex w-64 select-text flex-col gap-2 rounded-md border border-amber-400 bg-zinc-900/95 p-3 text-zinc-50 shadow-2xl backdrop-blur-md"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">

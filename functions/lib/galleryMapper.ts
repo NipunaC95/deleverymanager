@@ -4,9 +4,11 @@ import * as schema from '../db/schema';
 import type { Env } from '../types';
 import { presignR2Get } from './r2';
 import {
+  DEFAULT_BRANDING_CONFIG,
   DEFAULT_WATERMARK_CONFIG,
   type AnnotationDTO,
   type AnnotationPoint,
+  type GalleryBrandingConfig,
   type GalleryDTO,
   type GalleryStatus,
   type PhotoApprovalStatus,
@@ -14,6 +16,19 @@ import {
   type PhotoVersionDTO,
   type WatermarkConfig,
 } from '@shared/types';
+
+export function parseBrandingConfig(json: string | null): GalleryBrandingConfig {
+  if (!json) return { ...DEFAULT_BRANDING_CONFIG };
+  try {
+    const parsed = JSON.parse(json) as Partial<GalleryBrandingConfig>;
+    return {
+      ...DEFAULT_BRANDING_CONFIG,
+      ...parsed,
+    };
+  } catch {
+    return { ...DEFAULT_BRANDING_CONFIG };
+  }
+}
 
 function parseStrokes(json: string | null): AnnotationPoint[][] | null {
   if (!json) return null;
@@ -154,6 +169,7 @@ export async function toGalleryDTO(
   },
 ): Promise<GalleryDTO> {
   const watermarkConfig = parseWatermarkConfig(row.watermarkConfigJson);
+  const branding = parseBrandingConfig(row.brandingJson);
   if (watermarkConfig.logoR2Key && !watermarkConfig.logoDataUrl) {
     watermarkConfig.logoDataUrl = await presignR2Get(env, origin, watermarkConfig.logoR2Key);
   }
@@ -166,6 +182,7 @@ export async function toGalleryDTO(
     slug: row.slug,
     title: row.title,
     clientName: row.clientName,
+    ...(options.includeDownloadPin ? { clientEmail: row.clientEmail } : {}),
     status: row.status as GalleryStatus,
     maxSelections: row.maxSelections,
     maxRevisionRounds: row.maxRevisionRounds,
@@ -176,6 +193,9 @@ export async function toGalleryDTO(
     coverThumbUrl,
     selectionDeadline: row.selectionDeadline,
     expiresAt: row.expiresAt,
+    storageBytes: row.storageBytes ?? 0,
+    archivedAt: row.archivedAt ?? null,
+    branding,
     watermarkConfig,
     createdAt: row.createdAt,
     photoCount: options.photoCount,

@@ -45,11 +45,23 @@ export function HomePage() {
       </header>
 
       <main className="sf-container flex flex-1 flex-col justify-center gap-16 py-16">
-        <section className="relative overflow-hidden rounded-[24px] border bg-secondary/70 px-6 py-16 text-center sm:px-12 sm:py-20">
+        <section className="sf-fade-up relative overflow-hidden rounded-[24px] border bg-secondary/70 px-6 py-16 text-center sm:px-12 sm:py-20">
           <div
             aria-hidden="true"
             className="sf-bento-dot-bg pointer-events-none absolute inset-0 opacity-70 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]"
           />
+          <div
+            aria-hidden="true"
+            className="sf-float-slow pointer-events-none absolute left-8 top-8 hidden h-20 w-28 rotate-[-6deg] rounded-[10px] border bg-card/85 p-2 sf-card-shadow lg:block"
+          >
+            <div className="h-full w-full rounded-[6px] bg-gradient-to-br from-zinc-200 to-zinc-300 dark:from-zinc-700 dark:to-zinc-800" />
+          </div>
+          <div
+            aria-hidden="true"
+            className="sf-float-slow-alt pointer-events-none absolute right-10 bottom-10 hidden h-20 w-28 rotate-[5deg] rounded-[10px] border bg-card/85 p-2 sf-card-shadow lg:block"
+          >
+            <div className="h-full w-full rounded-[6px] bg-gradient-to-br from-zinc-300 to-zinc-200 dark:from-zinc-800 dark:to-zinc-700" />
+          </div>
           <div className="relative z-10 mx-auto max-w-[680px] space-y-6">
             <Badge
               variant="outline"
@@ -70,7 +82,7 @@ export function HomePage() {
         </section>
 
         <section className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Card className="rounded-[24px] border bg-card p-2 sf-card-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-0.5">
+          <Card className="sf-fade-up-delay-1 rounded-[24px] border bg-card p-2 sf-card-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-1">
             <CardHeader className="space-y-2 pb-4">
               <div className="inline-flex w-fit items-center gap-1.5 rounded-[6px] bg-secondary px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 <Lock className="size-3.5" />
@@ -103,7 +115,7 @@ export function HomePage() {
             </CardContent>
           </Card>
 
-          <Card className="flex flex-col rounded-[24px] border-0 sf-graphite-surface p-2 sf-float-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-0.5">
+          <Card className="sf-fade-up-delay-2 flex flex-col rounded-[24px] border-0 sf-graphite-surface p-2 sf-float-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-1">
             <CardHeader className="space-y-2 pb-4">
               <div className="inline-flex w-fit items-center gap-1.5 rounded-[6px] bg-white/10 px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-zinc-200">
                 <Camera className="size-3.5" />

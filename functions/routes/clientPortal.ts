@@ -14,6 +14,7 @@ import {
 } from '../middleware/auth';
 import type {
   AnnotationPoint,
+  DownloadVariant,
   FinalDownloadAsset,
   PhotoApprovalStatus,
 } from '@shared/types';
@@ -980,4 +981,51 @@ clientPortalRoutes.get('/:slug/downloads', async (c) => {
   }
 
   return c.json({ assets });
+});
+
+clientPortalRoutes.post('/:slug/downloads/log', async (c) => {
+  const db = c.get('db');
+  const slug = c.req.param('slug');
+
+  const session = await readClientSession(c, slug);
+  if (!session) {
+    return c.json({ error: 'Gallery access required.' }, 401);
+  }
+
+  const galleryRows = await db
+    .select()
+    .from(schema.galleries)
+    .where(eq(schema.galleries.id, session.galleryId))
+    .limit(1);
+  const gallery = galleryRows[0];
+  if (!gallery || gallery.status !== 'DELIVERED') {
+    return c.json({ error: 'Gallery downloads are not active.' }, 403);
+  }
+
+  if (gallery.downloadPin && !session.pinVerified) {
+    return c.json({ error: 'PIN verification required.' }, 403);
+  }
+
+  const body = await c.req.json<{
+    photoId?: string | null;
+    filename?: string;
+    variant?: DownloadVariant;
+  }>();
+
+  const validVariants: DownloadVariant[] = ['hires', 'web', 'zip-hires', 'zip-web'];
+  if (!body.filename || !body.variant || !validVariants.includes(body.variant)) {
+    return c.json({ error: 'Valid filename and download variant required.' }, 400);
+  }
+
+  const ua = c.req.header('User-Agent')?.slice(0, 180) ?? null;
+  await db.insert(schema.downloadLogs).values({
+    id: crypto.randomUUID(),
+    galleryId: gallery.id,
+    photoId: body.photoId ?? null,
+    filename: body.filename.slice(0, 160),
+    variant: body.variant,
+    userAgent: ua,
+  });
+
+  return c.json({ ok: true }, 201);
 });

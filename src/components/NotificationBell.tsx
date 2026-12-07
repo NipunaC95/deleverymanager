@@ -72,10 +72,10 @@ export function NotificationBell() {
           className="gap-1.5"
           aria-label={`Notifications (${unreadCount} unread)`}
         >
-          <Bell className="size-4" />
+          <Bell className={cn('size-4', unreadCount > 0 && 'sf-bell-ring text-amber-600 dark:text-amber-400')} />
           <span>Alerts</span>
           {unreadCount > 0 ? (
-            <Badge variant="destructive" className="h-5 min-w-5 px-1.5 font-mono text-[11px]">
+            <Badge variant="destructive" className="sf-pop-in h-5 min-w-5 px-1.5 font-mono text-[11px]">
               {unreadCount}
             </Badge>
           ) : null}

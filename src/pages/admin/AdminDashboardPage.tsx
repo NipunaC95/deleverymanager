@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Copy, ExternalLink, LogOut, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  CalendarClock,
+  Copy,
+  ExternalLink,
+  HardDrive,
+  LogOut,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import {
   DEFAULT_WATERMARK_CONFIG,
@@ -41,10 +50,20 @@ import {
 import { Slider } from '@/components/ui/slider';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
+import { Progress } from '@/components/ui/progress';
 import { GalleryStatusBadge } from '@/components/StatusBadge';
 import { NotificationBell } from '@/components/NotificationBell';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { WatermarkPreview } from '@/components/WatermarkPreview';
+
+const FREE_STORAGE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB Backblaze B2 / R2 Free Tier
+
+function formatBytes(bytes: number): string {
+  if (bytes <= 0) return '0 MB';
+  const mb = bytes / (1024 * 1024);
+  if (mb < 1024) return `${mb.toFixed(1)} MB`;
+  return `${(mb / 1024).toFixed(2)} GB`;
+}
 
 export function AdminDashboardPage() {
   const navigate = useNavigate();
@@ -61,6 +80,7 @@ export function AdminDashboardPage() {
 
   const [title, setTitle] = useState('');
   const [clientName, setClientName] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
   const [slug, setSlug] = useState('');
   const [password, setPassword] = useState('');
   const [maxSelections, setMaxSelections] = useState(25);
@@ -106,6 +126,24 @@ export function AdminDashboardPage() {
     });
   }, [galleries, search, statusFilter]);
 
+  const totalStorageBytes = useMemo(
+    () => galleries.reduce((sum, g) => sum + (g.storageBytes ?? 0), 0),
+    [galleries],
+  );
+  const storagePercent = Math.min(100, (totalStorageBytes / FREE_STORAGE_BYTES) * 100);
+  const upcomingDeadlines = useMemo(() => {
+    const now = Date.now();
+    const sevenDays = now + 7 * 24 * 60 * 60 * 1000;
+    return galleries.filter((g) => {
+      const dl = g.selectionDeadline ? Date.parse(g.selectionDeadline) : NaN;
+      const ex = g.expiresAt ? Date.parse(g.expiresAt) : NaN;
+      return (
+        (Number.isFinite(dl) && dl >= now && dl <= sevenDays) ||
+        (Number.isFinite(ex) && ex >= now && ex <= sevenDays)
+      );
+    }).length;
+  }, [galleries]);
+
   const handleLogout = async () => {
     await apiFetch('/api/admin/logout', { method: 'POST' });
     navigate('/admin/login', { replace: true });
@@ -141,6 +179,7 @@ export function AdminDashboardPage() {
         body: JSON.stringify({
           title,
           clientName,
+          clientEmail: clientEmail.trim() || null,
           slug: slug.trim() || undefined,
           password,
           maxSelections,
@@ -236,6 +275,38 @@ export function AdminDashboardPage() {
           </div>
         </div>
 
+        <div className="sf-fade-up grid grid-cols-1 gap-4 md:grid-cols-3">
+          <Card className="rounded-[14px] sf-card-shadow md:col-span-2">
+            <CardContent className="flex flex-col gap-3 pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  <HardDrive className="size-4 text-muted-foreground" />
+                  <span>Cloud Object Storage Quota (10 GB Free Tier)</span>
+                </div>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                  {formatBytes(totalStorageBytes)} / 10 GB ({storagePercent.toFixed(1)}%)
+                </span>
+              </div>
+              <Progress value={storagePercent} className="h-2" />
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-[14px] sf-card-shadow">
+            <CardContent className="flex items-center justify-between gap-3 pt-5">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 text-sm font-medium">
+                  <CalendarClock className="size-4 text-muted-foreground" />
+                  <span>Upcoming Deadlines</span>
+                </div>
+                <p className="text-xs text-muted-foreground">Within the next 7 days</p>
+              </div>
+              <span className="font-mono text-2xl font-semibold tabular-nums">
+                {upcomingDeadlines}
+              </span>
+            </CardContent>
+          </Card>
+        </div>
+
         {loading ? (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
             {[1, 2, 3].map((n) => (
@@ -260,10 +331,11 @@ export function AdminDashboardPage() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 gap-x-[22px] gap-y-8 md:grid-cols-2 xl:grid-cols-3">
-            {filteredGalleries.map((gallery) => (
+            {filteredGalleries.map((gallery, idx) => (
               <Card
                 key={gallery.id}
-                className="flex flex-col overflow-hidden rounded-[14px] p-0 gap-0 sf-card-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-0.5"
+                style={{ animationDelay: `${Math.min(idx, 8) * 50}ms` }}
+                className="sf-fade-up flex flex-col overflow-hidden rounded-[14px] p-0 gap-0 sf-card-shadow transition-transform duration-[220ms] ease-[cubic-bezier(.34,1.3,.64,1)] hover:-translate-y-1"
               >
                 <Link
                   to={`/admin/galleries/${gallery.id}`}
@@ -396,15 +468,26 @@ export function AdminDashboardPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="cg-title">Shoot Title</Label>
+                <Label htmlFor="cg-email">Client Email (optional, for reminders)</Label>
                 <Input
-                  id="cg-title"
-                  required
-                  placeholder="Autumn Editorial Lookbook"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  id="cg-email"
+                  type="email"
+                  placeholder="clara@example.com"
+                  value={clientEmail}
+                  onChange={(e) => setClientEmail(e.target.value)}
                 />
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="cg-title">Shoot Title</Label>
+              <Input
+                id="cg-title"
+                required
+                placeholder="Autumn Editorial Lookbook"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
