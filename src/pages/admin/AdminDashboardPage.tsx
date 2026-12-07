@@ -59,10 +59,17 @@ import { WatermarkPreview } from '@/components/WatermarkPreview';
 const FREE_STORAGE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB Backblaze B2 / R2 Free Tier
 
 function formatBytes(bytes: number): string {
-  if (bytes <= 0) return '0 MB';
+  if (bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   const mb = bytes / (1024 * 1024);
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
+  if (mb < 1024) return `${mb.toFixed(2)} MB`;
   return `${(mb / 1024).toFixed(2)} GB`;
+}
+
+interface StorageSummary {
+  totalBytes: number;
+  totalObjects: number;
+  source: string;
 }
 
 export function AdminDashboardPage() {
@@ -70,6 +77,7 @@ export function AdminDashboardPage() {
 
   const [admin, setAdmin] = useState<AdminRecord | null>(null);
   const [galleries, setGalleries] = useState<GalleryDTO[]>([]);
+  const [storageSummary, setStorageSummary] = useState<StorageSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<GalleryStatus | 'ALL'>('ALL');
@@ -96,8 +104,14 @@ export function AdminDashboardPage() {
     try {
       const me = await apiFetch<{ admin: AdminRecord }>('/api/admin/me');
       setAdmin(me.admin);
-      const res = await apiFetch<{ galleries: GalleryDTO[] }>('/api/admin/galleries');
+      const res = await apiFetch<{
+        galleries: GalleryDTO[];
+        storageSummary?: StorageSummary;
+      }>('/api/admin/galleries');
       setGalleries(res.galleries);
+      if (res.storageSummary) {
+        setStorageSummary(res.storageSummary);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         navigate('/admin/login', { replace: true });
@@ -127,8 +141,10 @@ export function AdminDashboardPage() {
   }, [galleries, search, statusFilter]);
 
   const totalStorageBytes = useMemo(
-    () => galleries.reduce((sum, g) => sum + (g.storageBytes ?? 0), 0),
-    [galleries],
+    () =>
+      storageSummary?.totalBytes ??
+      galleries.reduce((sum, g) => sum + (g.storageBytes ?? 0), 0),
+    [storageSummary, galleries],
   );
   const storagePercent = Math.min(100, (totalStorageBytes / FREE_STORAGE_BYTES) * 100);
   const upcomingDeadlines = useMemo(() => {
@@ -284,7 +300,10 @@ export function AdminDashboardPage() {
                   <span>Cloud Object Storage Quota (10 GB Free Tier)</span>
                 </div>
                 <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                  {formatBytes(totalStorageBytes)} / 10 GB ({storagePercent.toFixed(1)}%)
+                  {formatBytes(totalStorageBytes)} / 10 GB ({storagePercent.toFixed(2)}%)
+                  {storageSummary?.totalObjects
+                    ? ` · ${storageSummary.totalObjects} object(s)`
+                    : ''}
                 </span>
               </div>
               <Progress value={storagePercent} className="h-2" />

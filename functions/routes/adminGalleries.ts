@@ -4,7 +4,13 @@ import * as schema from '../db/schema';
 import type { AppEnv } from '../types';
 import { requireAdmin } from '../middleware/auth';
 import { hashPassword } from '../lib/crypto';
-import { buildR2Key, deleteStorageObject, isStorageConfigured, presignR2Put } from '../lib/r2';
+import {
+  buildR2Key,
+  deleteStorageObject,
+  getLiveStorageUsage,
+  isStorageConfigured,
+  presignR2Put,
+} from '../lib/r2';
 import { runInBackground } from '../lib/background';
 import { dispatchNotificationWebhook, sendResendEmail } from '../lib/notify';
 import {
@@ -59,8 +65,22 @@ adminGalleryRoutes.get('/', async (c) => {
     .from(schema.galleries)
     .orderBy(desc(schema.galleries.createdAt));
 
+  let liveStorage = null;
+  try {
+    liveStorage = await getLiveStorageUsage(c.env);
+  } catch {
+    liveStorage = null;
+  }
+
   if (rows.length === 0) {
-    return c.json({ galleries: [] });
+    return c.json({
+      galleries: [],
+      storageSummary: {
+        totalBytes: liveStorage?.totalBytes ?? 0,
+        totalObjects: liveStorage?.totalObjects ?? 0,
+        source: liveStorage?.source ?? 'd1-estimate',
+      },
+    });
   }
 
   const galleryIds = rows.map((g) => g.id);
@@ -99,20 +119,33 @@ adminGalleryRoutes.get('/', async (c) => {
   const coverMap = new Map(coverPhotos.map((p) => [p.id, p.thumbR2Key]));
 
   const galleries = await Promise.all(
-    rows.map((row) => {
+    rows.map(async (row) => {
       const counts = statsMap.get(row.id);
       const coverKey = row.coverPhotoId ? coverMap.get(row.coverPhotoId) ?? null : null;
-      return toGalleryDTO(row, c.env, origin, {
+      const dto = await toGalleryDTO(row, c.env, origin, {
         includeDownloadPin: true,
         coverThumbR2Key: coverKey,
         photoCount: counts?.total ?? 0,
         selectedCount: counts?.selected ?? 0,
         flaggedCount: counts?.flagged ?? 0,
       });
+      if (liveStorage) {
+        dto.storageBytes = liveStorage.bytesByGallery[row.id] ?? 0;
+      }
+      return dto;
     }),
   );
 
-  return c.json({ galleries });
+  const fallbackTotalBytes = galleries.reduce((sum, g) => sum + (g.storageBytes ?? 0), 0);
+
+  return c.json({
+    galleries,
+    storageSummary: {
+      totalBytes: liveStorage?.totalBytes ?? fallbackTotalBytes,
+      totalObjects: liveStorage?.totalObjects ?? 0,
+      source: liveStorage?.source ?? 'd1-estimate',
+    },
+  });
 });
 
 adminGalleryRoutes.post('/', async (c) => {
@@ -242,6 +275,15 @@ adminGalleryRoutes.get('/:id', async (c) => {
     photoCount: photos.length,
     selectedCount: photos.filter((p) => p.isSelected).length,
   });
+
+  try {
+    const liveGalleryStorage = await getLiveStorageUsage(c.env, `galleries/${row.id}/`);
+    if (liveGalleryStorage) {
+      gallery.storageBytes = liveGalleryStorage.totalBytes;
+    }
+  } catch {
+    // Keep D1 estimate fallback
+  }
 
   const downloadLogs = await db
     .select()

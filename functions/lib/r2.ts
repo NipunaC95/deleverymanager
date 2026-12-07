@@ -185,6 +185,121 @@ export async function deleteStorageObject(env: Env, key: string): Promise<void> 
   }
 }
 
+export interface LiveStorageUsage {
+  totalBytes: number;
+  totalObjects: number;
+  bytesByGallery: Record<string, number>;
+  source: 's3' | 'local-r2';
+}
+
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+function accumulateKeyBytes(
+  key: string,
+  size: number,
+  bytesByGallery: Record<string, number>,
+): void {
+  const match = key.match(/^galleries\/([^/]+)\//);
+  if (match?.[1]) {
+    const gid = match[1];
+    bytesByGallery[gid] = (bytesByGallery[gid] ?? 0) + size;
+  }
+}
+
+export async function getLiveStorageUsage(
+  env: Env,
+  prefix?: string,
+): Promise<LiveStorageUsage | null> {
+  const cfg = resolveS3Config(env);
+  if (cfg) {
+    const aws = createAwsClient(cfg);
+    const parsed = new URL(cfg.endpoint);
+    const isVirtualHosted = parsed.hostname
+      .toLowerCase()
+      .startsWith(`${cfg.bucket.toLowerCase()}.`);
+    const baseBucketUrl = isVirtualHosted
+      ? cfg.endpoint
+      : `${cfg.endpoint}/${encodeURIComponent(cfg.bucket)}`;
+
+    let totalBytes = 0;
+    let totalObjects = 0;
+    const bytesByGallery: Record<string, number> = {};
+    let continuationToken: string | null = null;
+
+    for (let page = 0; page < 20; page += 1) {
+      const listUrl = new URL(baseBucketUrl);
+      listUrl.searchParams.set('list-type', '2');
+      listUrl.searchParams.set('max-keys', '1000');
+      if (prefix) listUrl.searchParams.set('prefix', prefix);
+      if (continuationToken) {
+        listUrl.searchParams.set('continuation-token', continuationToken);
+      }
+
+      const res = await aws.fetch(listUrl.toString(), { method: 'GET' });
+      if (!res.ok) {
+        return null;
+      }
+      const xml = await res.text();
+      const contentsRegex = /<Contents>([\s\S]*?)<\/Contents>/g;
+      let match: RegExpExecArray | null;
+      while ((match = contentsRegex.exec(xml)) !== null) {
+        const block = match[1]!;
+        const keyMatch = block.match(/<Key>([\s\S]*?)<\/Key>/);
+        const sizeMatch = block.match(/<Size>(\d+)<\/Size>/);
+        const key = keyMatch?.[1] ? decodeXmlEntities(keyMatch[1]) : '';
+        const size = sizeMatch?.[1] ? Number(sizeMatch[1]) : 0;
+        if (Number.isFinite(size)) {
+          totalBytes += size;
+          totalObjects += 1;
+          if (key) accumulateKeyBytes(key, size, bytesByGallery);
+        }
+      }
+
+      const truncated = /<IsTruncated>true<\/IsTruncated>/i.test(xml);
+      const tokenMatch = xml.match(
+        /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/,
+      );
+      if (!truncated || !tokenMatch?.[1]) break;
+      continuationToken = decodeXmlEntities(tokenMatch[1]);
+    }
+
+    return { totalBytes, totalObjects, bytesByGallery, source: 's3' };
+  }
+
+  if (env.BUCKET) {
+    let totalBytes = 0;
+    let totalObjects = 0;
+    const bytesByGallery: Record<string, number> = {};
+    let cursor: string | undefined;
+
+    for (let page = 0; page < 20; page += 1) {
+      const listed = await env.BUCKET.list({
+        limit: 1000,
+        prefix,
+        cursor,
+      });
+      for (const obj of listed.objects) {
+        totalBytes += obj.size;
+        totalObjects += 1;
+        accumulateKeyBytes(obj.key, obj.size, bytesByGallery);
+      }
+      if (!listed.truncated) break;
+      cursor = listed.cursor;
+    }
+
+    return { totalBytes, totalObjects, bytesByGallery, source: 'local-r2' };
+  }
+
+  return null;
+}
+
 export async function verifyLocalR2Token(
   env: Env,
   token: string,

@@ -74,9 +74,10 @@ import { cn } from '@/lib/utils';
 type TabKey = 'proofs' | 'selections' | 'edits' | 'activity' | 'settings';
 
 function formatBytes(bytes: number): string {
-  if (bytes <= 0) return '0 MB';
+  if (bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   const mb = bytes / (1024 * 1024);
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
+  if (mb < 1024) return `${mb.toFixed(2)} MB`;
   return `${(mb / 1024).toFixed(2)} GB`;
 }
 
