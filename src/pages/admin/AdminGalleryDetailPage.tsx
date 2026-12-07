@@ -11,6 +11,7 @@ import {
   Layers,
   Mail,
   Plus,
+  Settings,
   Star,
   Trash2,
   Upload,
@@ -714,6 +715,11 @@ export function AdminGalleryDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button asChild size="sm" variant="ghost">
+              <Link to="/admin/settings">
+                <Settings className="size-3.5" /> Settings
+              </Link>
+            </Button>
             <ThemeToggle />
             <NotificationBell />
             <Button

@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  CalendarClock,
   Copy,
   ExternalLink,
-  HardDrive,
-  LogOut,
   Plus,
   Search,
   Trash2,
@@ -50,34 +47,15 @@ import {
 import { Slider } from '@/components/ui/slider';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
-import { Progress } from '@/components/ui/progress';
+import { AdminHeader } from '@/components/AdminHeader';
 import { GalleryStatusBadge } from '@/components/StatusBadge';
-import { NotificationBell } from '@/components/NotificationBell';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { WatermarkPreview } from '@/components/WatermarkPreview';
-
-const FREE_STORAGE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB Backblaze B2 / R2 Free Tier
-
-function formatBytes(bytes: number): string {
-  if (bytes <= 0) return '0 KB';
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  const mb = bytes / (1024 * 1024);
-  if (mb < 1024) return `${mb.toFixed(2)} MB`;
-  return `${(mb / 1024).toFixed(2)} GB`;
-}
-
-interface StorageSummary {
-  totalBytes: number;
-  totalObjects: number;
-  source: string;
-}
 
 export function AdminDashboardPage() {
   const navigate = useNavigate();
 
   const [admin, setAdmin] = useState<AdminRecord | null>(null);
   const [galleries, setGalleries] = useState<GalleryDTO[]>([]);
-  const [storageSummary, setStorageSummary] = useState<StorageSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<GalleryStatus | 'ALL'>('ALL');
@@ -106,12 +84,8 @@ export function AdminDashboardPage() {
       setAdmin(me.admin);
       const res = await apiFetch<{
         galleries: GalleryDTO[];
-        storageSummary?: StorageSummary;
       }>('/api/admin/galleries');
       setGalleries(res.galleries);
-      if (res.storageSummary) {
-        setStorageSummary(res.storageSummary);
-      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         navigate('/admin/login', { replace: true });
@@ -139,26 +113,6 @@ export function AdminDashboardPage() {
       );
     });
   }, [galleries, search, statusFilter]);
-
-  const totalStorageBytes = useMemo(
-    () =>
-      storageSummary?.totalBytes ??
-      galleries.reduce((sum, g) => sum + (g.storageBytes ?? 0), 0),
-    [storageSummary, galleries],
-  );
-  const storagePercent = Math.min(100, (totalStorageBytes / FREE_STORAGE_BYTES) * 100);
-  const upcomingDeadlines = useMemo(() => {
-    const now = Date.now();
-    const sevenDays = now + 7 * 24 * 60 * 60 * 1000;
-    return galleries.filter((g) => {
-      const dl = g.selectionDeadline ? Date.parse(g.selectionDeadline) : NaN;
-      const ex = g.expiresAt ? Date.parse(g.expiresAt) : NaN;
-      return (
-        (Number.isFinite(dl) && dl >= now && dl <= sevenDays) ||
-        (Number.isFinite(ex) && ex >= now && ex <= sevenDays)
-      );
-    }).length;
-  }, [galleries]);
 
   const handleLogout = async () => {
     await apiFetch('/api/admin/logout', { method: 'POST' });
@@ -218,34 +172,7 @@ export function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 h-[72px] border-b bg-card/95 backdrop-blur">
-        <div className="sf-container flex h-full items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex size-7 items-center justify-center rounded-[6px] sf-graphite-surface font-mono text-xs font-semibold shadow-sm">
-              DM
-            </span>
-            <span className="text-lg font-semibold tracking-tight">Delivery Manager</span>
-            <Badge
-              variant="secondary"
-              className="hidden h-6 rounded-[6px] px-2 font-mono text-[11px] sm:inline-flex"
-            >
-              Studio Admin
-            </Badge>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <ThemeToggle />
-            <NotificationBell />
-            {admin ? (
-              <span className="hidden font-mono text-xs text-muted-foreground md:inline">
-                {admin.email}
-              </span>
-            ) : null}
-            <Button variant="ghost" size="sm" onClick={handleLogout}>
-              <LogOut className="size-4" /> Sign Out
-            </Button>
-          </div>
-        </div>
-      </header>
+      <AdminHeader adminEmail={admin?.email} onLogout={handleLogout} />
 
       <main className="sf-container flex w-full flex-1 flex-col gap-8 py-10 pb-24">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -289,41 +216,6 @@ export function AdminDashboardPage() {
               <Plus className="size-4" /> New Gallery
             </Button>
           </div>
-        </div>
-
-        <div className="sf-fade-up grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Card className="rounded-[14px] sf-card-shadow md:col-span-2">
-            <CardContent className="flex flex-col gap-3 pt-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <HardDrive className="size-4 text-muted-foreground" />
-                  <span>Cloud Object Storage Quota (10 GB Free Tier)</span>
-                </div>
-                <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                  {formatBytes(totalStorageBytes)} / 10 GB ({storagePercent.toFixed(2)}%)
-                  {storageSummary?.totalObjects
-                    ? ` · ${storageSummary.totalObjects} object(s)`
-                    : ''}
-                </span>
-              </div>
-              <Progress value={storagePercent} className="h-2" />
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-[14px] sf-card-shadow">
-            <CardContent className="flex items-center justify-between gap-3 pt-5">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-1.5 text-sm font-medium">
-                  <CalendarClock className="size-4 text-muted-foreground" />
-                  <span>Upcoming Deadlines</span>
-                </div>
-                <p className="text-xs text-muted-foreground">Within the next 7 days</p>
-              </div>
-              <span className="font-mono text-2xl font-semibold tabular-nums">
-                {upcomingDeadlines}
-              </span>
-            </CardContent>
-          </Card>
         </div>
 
         {loading ? (

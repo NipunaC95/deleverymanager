@@ -13,6 +13,7 @@ import {
 } from '../lib/r2';
 import { runInBackground } from '../lib/background';
 import { dispatchNotificationWebhook, sendResendEmail } from '../lib/notify';
+import { executeRetentionCleanup } from '../lib/retention';
 import {
   hydrateGalleryPhotos,
   parseBrandingConfig,
@@ -59,6 +60,8 @@ function escapeCsvCell(value: string): string {
 adminGalleryRoutes.get('/', async (c) => {
   const db = c.get('db');
   const origin = getOrigin(c.req.url);
+
+  runInBackground(c, executeRetentionCleanup(db, c.env));
 
   const rows = await db
     .select()
@@ -388,6 +391,9 @@ adminGalleryRoutes.patch('/:id', async (c) => {
       );
     }
     updates.status = body.status;
+    if (body.status === 'DELIVERED' && existing.status !== 'DELIVERED') {
+      updates.deliveredAt = new Date().toISOString();
+    }
   }
 
   if (body.maxSelections !== undefined) {

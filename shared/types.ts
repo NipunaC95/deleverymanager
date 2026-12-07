@@ -89,6 +89,7 @@ export interface GalleryDTO {
   selectionDeadline: string | null;
   expiresAt: string | null;
   storageBytes: number;
+  deliveredAt: string | null;
   archivedAt: string | null;
   branding: GalleryBrandingConfig;
   watermarkConfig: WatermarkConfig;
@@ -190,6 +191,49 @@ export interface PresignUploadResponse {
   uploadUrl: string;
   method: 'PUT';
   headers: Record<string, string>;
+}
+
+export type AutoDeleteMode = 'files_only' | 'full_gallery';
+
+export interface StudioSettingsDTO {
+  autoDeleteEnabled: boolean;
+  autoDeleteDays: number;
+  autoDeleteMode: AutoDeleteMode;
+  storageQuotaGb: number;
+  lastCleanupAt: string | null;
+  updatedAt: string;
+}
+
+export interface RetentionGalleryItem {
+  id: string;
+  slug: string;
+  title: string;
+  clientName: string;
+  status: GalleryStatus;
+  storageBytes: number;
+  deliveredAt: string | null;
+  archivedAt: string | null;
+  deleteAfterAt: string | null;
+  daysRemaining: number | null;
+  isDue: boolean;
+}
+
+export interface StorageSummaryDTO {
+  totalBytes: number;
+  totalObjects: number;
+  source: string;
+}
+
+export interface AdminSettingsResponse {
+  settings: StudioSettingsDTO;
+  storageSummary: StorageSummaryDTO;
+  galleries: RetentionGalleryItem[];
+  capabilities: {
+    storageConfigured: boolean;
+    googleSsoConfigured: boolean;
+    resendConfigured: boolean;
+    webhookConfigured: boolean;
+  };
 }
 
 export interface AdminGalleryDetailResponse {

@@ -194,6 +194,7 @@ export async function toGalleryDTO(
     selectionDeadline: row.selectionDeadline,
     expiresAt: row.expiresAt,
     storageBytes: row.storageBytes ?? 0,
+    deliveredAt: row.deliveredAt ?? null,
     archivedAt: row.archivedAt ?? null,
     branding,
     watermarkConfig,

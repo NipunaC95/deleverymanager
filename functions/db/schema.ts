@@ -29,6 +29,7 @@ export const galleries = sqliteTable(
     expiresAt: text('expires_at'),
     storageBytes: integer('storage_bytes').notNull().default(0),
     brandingJson: text('branding_json'),
+    deliveredAt: text('delivered_at'),
     archivedAt: text('archived_at'),
     watermarkConfigJson: text('watermark_config_json').notNull(),
     createdAt: text('created_at')
@@ -146,3 +147,17 @@ export const downloadLogs = sqliteTable(
   },
   (table) => [index('idx_download_logs_gallery').on(table.galleryId, table.createdAt)],
 );
+
+export const studioSettings = sqliteTable('studio_settings', {
+  id: text('id').primaryKey(),
+  autoDeleteEnabled: integer('auto_delete_enabled', { mode: 'boolean' })
+    .notNull()
+    .default(false),
+  autoDeleteDays: integer('auto_delete_days').notNull().default(30),
+  autoDeleteMode: text('auto_delete_mode').notNull().default('files_only'),
+  storageQuotaGb: integer('storage_quota_gb').notNull().default(10),
+  lastCleanupAt: text('last_cleanup_at'),
+  updatedAt: text('updated_at')
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
