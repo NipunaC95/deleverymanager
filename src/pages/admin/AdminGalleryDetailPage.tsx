@@ -715,13 +715,13 @@ export function AdminGalleryDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button asChild size="sm" variant="ghost">
+            <ThemeToggle />
+            <NotificationBell />
+            <Button asChild size="sm" variant="outline">
               <Link to="/admin/settings">
                 <Settings className="size-3.5" /> Settings
               </Link>
             </Button>
-            <ThemeToggle />
-            <NotificationBell />
             <Button
               size="sm"
               variant="outline"

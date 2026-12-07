@@ -39,28 +39,23 @@ export function AdminHeader({ adminEmail, onLogout }: AdminHeaderProps) {
                 Galleries
               </Link>
             </Button>
-            <Button
-              asChild
-              size="sm"
-              variant={isSettings ? 'secondary' : 'ghost'}
-              className={cn('gap-1.5', isSettings && 'font-semibold')}
-            >
-              <Link to="/admin/settings">
-                <Settings className="size-3.5" />
-                Settings
-              </Link>
-            </Button>
           </nav>
         </div>
 
         <div className="flex items-center gap-2">
-          <Button asChild size="icon-sm" variant="ghost" className="sm:hidden" title="Settings">
-            <Link to="/admin/settings" aria-label="Studio Settings">
-              <Settings className="size-4" />
-            </Link>
-          </Button>
           <ThemeToggle />
           <NotificationBell />
+          <Button
+            asChild
+            size="sm"
+            variant={isSettings ? 'secondary' : 'outline'}
+            className={cn('gap-1.5', isSettings && 'font-semibold')}
+          >
+            <Link to="/admin/settings" aria-label="Studio Settings">
+              <Settings className="size-3.5" />
+              <span className="hidden sm:inline">Settings</span>
+            </Link>
+          </Button>
           {adminEmail ? (
             <Badge
               variant="outline"
