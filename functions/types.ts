@@ -1,10 +1,12 @@
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import type * as schema from './db/schema';
+import type { Logger } from './lib/logger';
 
 export interface Env {
   DB: D1Database;
   BUCKET?: R2Bucket;
   JWT_SECRET?: string;
+  LOG_LEVEL?: string;
   LOG_LEVEL?: string;
 
   // Google SSO (OAuth 2.0 + PKCE)
