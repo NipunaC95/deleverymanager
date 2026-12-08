@@ -59,9 +59,15 @@ function escapeCsvCell(value: string): string {
 
 adminGalleryRoutes.get('/', async (c) => {
   const db = c.get('db');
+  const logger = c.get('logger');
   const origin = getOrigin(c.req.url);
 
-  runInBackground(c, executeRetentionCleanup(db, c.env));
+  runInBackground(
+    c,
+    executeRetentionCleanup(db, c.env, { logger }),
+    logger,
+    'retention_cleanup',
+  );
 
   const rows = await db
     .select()
@@ -70,8 +76,11 @@ adminGalleryRoutes.get('/', async (c) => {
 
   let liveStorage = null;
   try {
-    liveStorage = await getLiveStorageUsage(c.env);
-  } catch {
+    liveStorage = await getLiveStorageUsage(c.env, undefined, logger);
+  } catch (err) {
+    logger.warn('storage.live_usage_failed', {
+      reason: err instanceof Error ? err.message : String(err),
+    });
     liveStorage = null;
   }
 
@@ -240,6 +249,7 @@ adminGalleryRoutes.post('/', async (c) => {
     selectedCount: 0,
   });
 
+  c.get('logger').info('gallery.created', { galleryId: id, slug });
   return c.json({ gallery: dto }, 201);
 });
 
@@ -280,12 +290,19 @@ adminGalleryRoutes.get('/:id', async (c) => {
   });
 
   try {
-    const liveGalleryStorage = await getLiveStorageUsage(c.env, `galleries/${row.id}/`);
+    const liveGalleryStorage = await getLiveStorageUsage(
+      c.env,
+      `galleries/${row.id}/`,
+      c.get('logger'),
+    );
     if (liveGalleryStorage) {
       gallery.storageBytes = liveGalleryStorage.totalBytes;
     }
-  } catch {
-    // Keep D1 estimate fallback
+  } catch (err) {
+    c.get('logger').warn('storage.gallery_usage_failed', {
+      galleryId: row.id,
+      reason: err instanceof Error ? err.message : String(err),
+    });
   }
 
   const downloadLogs = await db
@@ -462,6 +479,12 @@ adminGalleryRoutes.patch('/:id', async (c) => {
     includeDownloadPin: true,
   });
 
+  c.get('logger').info('gallery.updated', {
+    galleryId: id,
+    updatedFields: Object.keys(updates),
+    ...(updates.status ? { fromStatus: existing.status, toStatus: updates.status } : {}),
+  });
+
   return c.json({ gallery: dto });
 });
 
@@ -494,6 +517,12 @@ adminGalleryRoutes.post('/:id/grant-round', async (c) => {
 
   const dto = await toGalleryDTO(updated[0]!, c.env, origin, {
     includeDownloadPin: true,
+  });
+
+  c.get('logger').info('gallery.updated', {
+    galleryId: id,
+    updatedFields: Object.keys(updates),
+    ...(updates.status ? { fromStatus: existing.status, toStatus: updates.status } : {}),
   });
 
   return c.json({ gallery: dto });
@@ -535,12 +564,16 @@ adminGalleryRoutes.delete('/:id', async (c) => {
     if (v.finalWebR2Key) keysToDelete.push(v.finalWebR2Key);
   }
 
+  const logger = c.get('logger');
   await db.delete(schema.galleries).where(eq(schema.galleries.id, id));
+  logger.info('gallery.deleted', { galleryId: id, deletedStorageKeys: keysToDelete.length });
 
   if (keysToDelete.length > 0) {
     runInBackground(
       c,
-      Promise.allSettled(keysToDelete.map((key) => deleteStorageObject(c.env, key))),
+      Promise.allSettled(keysToDelete.map((key) => deleteStorageObject(c.env, key, logger))),
+      logger,
+      'gallery_delete_storage',
     );
   }
 
@@ -549,6 +582,7 @@ adminGalleryRoutes.delete('/:id', async (c) => {
 
 adminGalleryRoutes.post('/:id/presign-upload', async (c) => {
   if (!isStorageConfigured(c.env)) {
+    c.get('logger').error('storage.unconfigured', undefined, { galleryId: c.req.param('id') });
     return c.json(
       {
         error:
@@ -695,11 +729,15 @@ adminGalleryRoutes.delete('/:id/photos/:photoId', async (c) => {
     if (v.finalWebR2Key) keys.push(v.finalWebR2Key);
   }
 
+  const logger = c.get('logger');
   await db.delete(schema.photos).where(eq(schema.photos.id, photoId));
+  logger.info('photo.deleted', { galleryId, photoId, deletedStorageKeys: keys.length });
 
   runInBackground(
     c,
-    Promise.allSettled(keys.map((key) => deleteStorageObject(c.env, key))),
+    Promise.allSettled(keys.map((key) => deleteStorageObject(c.env, key, logger))),
+    logger,
+    'photo_delete_storage',
   );
 
   return c.json({ ok: true });
@@ -903,16 +941,21 @@ adminGalleryRoutes.post('/:id/archive-previews', async (c) => {
     }
   }
 
+  const logger = c.get('logger');
   const archivedAt = new Date().toISOString();
   await db
     .update(schema.galleries)
     .set({ archivedAt })
     .where(eq(schema.galleries.id, id));
 
+  logger.info('gallery.previews_archived', { galleryId: id, purgedCount: keysToPurge.length });
+
   if (keysToPurge.length > 0) {
     runInBackground(
       c,
-      Promise.allSettled(keysToPurge.map((key) => deleteStorageObject(c.env, key))),
+      Promise.allSettled(keysToPurge.map((key) => deleteStorageObject(c.env, key, logger))),
+      logger,
+      'archive_previews_storage',
     );
   }
 
@@ -925,6 +968,7 @@ adminGalleryRoutes.post('/:id/archive-previews', async (c) => {
 
 adminGalleryRoutes.post('/:id/send-reminder', async (c) => {
   const db = c.get('db');
+  const logger = c.get('logger');
   const origin = getOrigin(c.req.url);
   const id = c.req.param('id');
 
@@ -945,29 +989,45 @@ adminGalleryRoutes.post('/:id/send-reminder', async (c) => {
   };
 
   if (gallery.clientEmail) {
-    emailResult = await sendResendEmail(c.env, {
-      to: gallery.clientEmail,
-      subject: `Gallery Update: ${gallery.title}`,
-      html: `<p>Hi ${gallery.clientName},</p><p>Your gallery <strong>${gallery.title}</strong> (${gallery.status}) is ready for you at <a href="${shareUrl}">${shareUrl}</a>.</p>${
-        gallery.selectionDeadline
-          ? `<p>Selection deadline: <strong>${gallery.selectionDeadline}</strong></p>`
-          : ''
-      }`,
-    });
+    emailResult = await sendResendEmail(
+      c.env,
+      {
+        to: gallery.clientEmail,
+        subject: `Gallery Update: ${gallery.title}`,
+        html: `<p>Hi ${gallery.clientName},</p><p>Your gallery <strong>${gallery.title}</strong> (${gallery.status}) is ready for you at <a href="${shareUrl}">${shareUrl}</a>.</p>${
+          gallery.selectionDeadline
+            ? `<p>Selection deadline: <strong>${gallery.selectionDeadline}</strong></p>`
+            : ''
+        }`,
+      },
+      logger,
+    );
   }
 
   runInBackground(
     c,
-    dispatchNotificationWebhook(c.env, {
-      event: 'REMINDER',
-      galleryId: gallery.id,
-      slug: gallery.slug,
-      title: gallery.title,
-      clientName: gallery.clientName,
-      details: { shareUrl, emailSent: emailResult.sent },
-      timestamp: new Date().toISOString(),
-    }),
+    dispatchNotificationWebhook(
+      c.env,
+      {
+        event: 'REMINDER',
+        galleryId: gallery.id,
+        slug: gallery.slug,
+        title: gallery.title,
+        clientName: gallery.clientName,
+        details: { shareUrl, emailSent: emailResult.sent },
+        timestamp: new Date().toISOString(),
+      },
+      logger,
+    ),
+    logger,
+    'send_reminder_webhook',
   );
+
+  logger.info('gallery.reminder_sent', {
+    galleryId: gallery.id,
+    emailSent: emailResult.sent,
+    webhookConfigured: Boolean(c.env.NOTIFICATION_WEBHOOK_URL?.trim()),
+  });
 
   return c.json({
     ok: true,

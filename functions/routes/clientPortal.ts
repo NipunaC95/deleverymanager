@@ -108,11 +108,13 @@ clientPortalRoutes.post('/:slug/unlock', async (c) => {
   }
 
   if (isExpired(gallery.expiresAt)) {
+    c.get('logger').warn('client.unlock_expired', { galleryId: gallery.id, slug });
     return c.json({ error: 'This gallery link has expired.' }, 403);
   }
 
   const ok = await verifyPassword(password, gallery.passwordHash);
   if (!ok) {
+    c.get('logger').warn('client.unlock_invalid_password', { galleryId: gallery.id, slug });
     return c.json({ error: 'Incorrect gallery password.' }, 401);
   }
 
@@ -122,6 +124,7 @@ clientPortalRoutes.post('/:slug/unlock', async (c) => {
     pinVerified: !gallery.downloadPin,
   });
 
+  c.get('logger').info('client.unlock_success', { galleryId: gallery.id, slug });
   return c.json({ ok: true });
 });
 
@@ -371,17 +374,31 @@ clientPortalRoutes.post('/:slug/submit-selection', async (c) => {
     isRead: false,
   });
 
+  const logger = c.get('logger');
+  logger.info('client.selection_submitted', {
+    galleryId: gallery.id,
+    slug,
+    selectedCount: selectedRows.length,
+    flaggedCount: flaggedRows.length,
+  });
+
   runInBackground(
     c,
-    dispatchNotificationWebhook(c.env, {
-      event: 'SELECTION_SUBMITTED',
-      galleryId: gallery.id,
-      slug: gallery.slug,
-      title: gallery.title,
-      clientName: gallery.clientName,
-      details: { selectedCount: selectedRows.length },
-      timestamp: new Date().toISOString(),
-    }),
+    dispatchNotificationWebhook(
+      c.env,
+      {
+        event: 'SELECTION_SUBMITTED',
+        galleryId: gallery.id,
+        slug: gallery.slug,
+        title: gallery.title,
+        clientName: gallery.clientName,
+        details: { selectedCount: selectedRows.length },
+        timestamp: new Date().toISOString(),
+      },
+      logger,
+    ),
+    logger,
+    'selection_submitted_webhook',
   );
 
   return c.json({ ok: true, status: 'SELECTION_SUBMITTED', selectedCount: selectedRows.length });
@@ -788,17 +805,31 @@ clientPortalRoutes.post('/:slug/submit-revisions', async (c) => {
     isRead: false,
   });
 
+  const logger = c.get('logger');
+  logger.info('client.revisions_submitted', {
+    galleryId: gallery.id,
+    slug,
+    revisionRound: nextRound,
+    flaggedCount: flaggedPhotos.length,
+  });
+
   runInBackground(
     c,
-    dispatchNotificationWebhook(c.env, {
-      event: 'REVISION_REQUESTED',
-      galleryId: gallery.id,
-      slug: gallery.slug,
-      title: gallery.title,
-      clientName: gallery.clientName,
-      details: { revisionRound: nextRound, maxRevisionRounds: gallery.maxRevisionRounds },
-      timestamp: new Date().toISOString(),
-    }),
+    dispatchNotificationWebhook(
+      c.env,
+      {
+        event: 'REVISION_REQUESTED',
+        galleryId: gallery.id,
+        slug: gallery.slug,
+        title: gallery.title,
+        clientName: gallery.clientName,
+        details: { revisionRound: nextRound, maxRevisionRounds: gallery.maxRevisionRounds },
+        timestamp: new Date().toISOString(),
+      },
+      logger,
+    ),
+    logger,
+    'revision_requested_webhook',
   );
 
   return c.json({
@@ -851,16 +882,25 @@ clientPortalRoutes.post('/:slug/approve-gallery', async (c) => {
     isRead: false,
   });
 
+  const logger = c.get('logger');
+  logger.info('client.gallery_approved', { galleryId: gallery.id, slug });
+
   runInBackground(
     c,
-    dispatchNotificationWebhook(c.env, {
-      event: 'GALLERY_APPROVED',
-      galleryId: gallery.id,
-      slug: gallery.slug,
-      title: gallery.title,
-      clientName: gallery.clientName,
-      timestamp: new Date().toISOString(),
-    }),
+    dispatchNotificationWebhook(
+      c.env,
+      {
+        event: 'GALLERY_APPROVED',
+        galleryId: gallery.id,
+        slug: gallery.slug,
+        title: gallery.title,
+        clientName: gallery.clientName,
+        timestamp: new Date().toISOString(),
+      },
+      logger,
+    ),
+    logger,
+    'gallery_approved_webhook',
   );
 
   return c.json({ ok: true, status: 'APPROVED' });
@@ -893,6 +933,7 @@ clientPortalRoutes.post('/:slug/verify-pin', async (c) => {
   const pin = body.pin?.trim() ?? '';
 
   if (gallery.downloadPin && gallery.downloadPin !== pin) {
+    c.get('logger').warn('client.pin_verify_failed', { galleryId: gallery.id, slug });
     return c.json({ error: 'Invalid 4-digit download PIN.' }, 401);
   }
 
@@ -902,6 +943,7 @@ clientPortalRoutes.post('/:slug/verify-pin', async (c) => {
     pinVerified: true,
   });
 
+  c.get('logger').info('client.pin_verified', { galleryId: gallery.id, slug });
   return c.json({ ok: true, pinVerified: true });
 });
 
