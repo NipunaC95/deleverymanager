@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { chunkArray } from '../lib/dbChunk';
 import * as schema from '../db/schema';
 import type { AppEnv } from '../types';
 import { requireAdmin } from '../middleware/auth';
@@ -96,16 +97,22 @@ adminGalleryRoutes.get('/', async (c) => {
   }
 
   const galleryIds = rows.map((g) => g.id);
-  const statsRows = await db
-    .select({
-      galleryId: schema.photos.galleryId,
-      total: sql<number>`count(*)`,
-      selected: sql<number>`sum(case when ${schema.photos.isSelected} = 1 then 1 else 0 end)`,
-      flagged: sql<number>`sum(case when ${schema.photos.approvalStatus} = 'CHANGES_REQUESTED' or exists (select 1 from annotations a where a.photo_id = ${schema.photos.id} and a.resolved = 0) then 1 else 0 end)`,
-    })
-    .from(schema.photos)
-    .where(inArray(schema.photos.galleryId, galleryIds))
-    .groupBy(schema.photos.galleryId);
+  const statsRows = (
+    await Promise.all(
+      chunkArray(galleryIds).map((chunk) =>
+        db
+          .select({
+            galleryId: schema.photos.galleryId,
+            total: sql<number>`count(*)`,
+            selected: sql<number>`sum(case when ${schema.photos.isSelected} = 1 then 1 else 0 end)`,
+            flagged: sql<number>`sum(case when ${schema.photos.approvalStatus} = 'CHANGES_REQUESTED' or exists (select 1 from annotations a where a.photo_id = ${schema.photos.id} and a.resolved = 0) then 1 else 0 end)`,
+          })
+          .from(schema.photos)
+          .where(inArray(schema.photos.galleryId, chunk))
+          .groupBy(schema.photos.galleryId),
+      ),
+    )
+  ).flat();
 
   const statsMap = new Map(
     statsRows.map((s) => [
@@ -123,10 +130,16 @@ adminGalleryRoutes.get('/', async (c) => {
     .filter((id): id is string => Boolean(id));
   const coverPhotos =
     coverIds.length > 0
-      ? await db
-          .select({ id: schema.photos.id, thumbR2Key: schema.photos.thumbR2Key })
-          .from(schema.photos)
-          .where(inArray(schema.photos.id, coverIds))
+      ? (
+          await Promise.all(
+            chunkArray(coverIds).map((chunk) =>
+              db
+                .select({ id: schema.photos.id, thumbR2Key: schema.photos.thumbR2Key })
+                .from(schema.photos)
+                .where(inArray(schema.photos.id, chunk)),
+            ),
+          )
+        ).flat()
       : [];
   const coverMap = new Map(coverPhotos.map((p) => [p.id, p.thumbR2Key]));
 
@@ -543,14 +556,20 @@ adminGalleryRoutes.delete('/:id', async (c) => {
   const photoIds = photoRows.map((p) => p.id);
   const versionRows =
     photoIds.length > 0
-      ? await db
-          .select({
-            reviewR2Key: schema.photoVersions.reviewR2Key,
-            finalHiresR2Key: schema.photoVersions.finalHiresR2Key,
-            finalWebR2Key: schema.photoVersions.finalWebR2Key,
-          })
-          .from(schema.photoVersions)
-          .where(inArray(schema.photoVersions.photoId, photoIds))
+      ? (
+          await Promise.all(
+            chunkArray(photoIds).map((chunk) =>
+              db
+                .select({
+                  reviewR2Key: schema.photoVersions.reviewR2Key,
+                  finalHiresR2Key: schema.photoVersions.finalHiresR2Key,
+                  finalWebR2Key: schema.photoVersions.finalWebR2Key,
+                })
+                .from(schema.photoVersions)
+                .where(inArray(schema.photoVersions.photoId, chunk)),
+            ),
+          )
+        ).flat()
       : [];
 
   const keysToDelete: string[] = [];

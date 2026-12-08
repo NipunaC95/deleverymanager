@@ -1,4 +1,5 @@
 import { asc, eq, inArray } from 'drizzle-orm';
+import { chunkArray } from './dbChunk';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
 import type { Env } from '../types';
@@ -78,17 +79,31 @@ export async function hydrateGalleryPhotos(
   if (photoRows.length === 0) return [];
 
   const photoIds = photoRows.map((p) => p.id);
-  const versionRows = await db
-    .select()
-    .from(schema.photoVersions)
-    .where(inArray(schema.photoVersions.photoId, photoIds))
-    .orderBy(asc(schema.photoVersions.versionNumber));
+  const photoIdChunks = chunkArray(photoIds);
 
-  const annotationRows = await db
-    .select()
-    .from(schema.annotations)
-    .where(inArray(schema.annotations.photoId, photoIds))
-    .orderBy(asc(schema.annotations.createdAt));
+  const versionRows = (
+    await Promise.all(
+      photoIdChunks.map((chunk) =>
+        db
+          .select()
+          .from(schema.photoVersions)
+          .where(inArray(schema.photoVersions.photoId, chunk))
+          .orderBy(asc(schema.photoVersions.versionNumber)),
+      ),
+    )
+  ).flat();
+
+  const annotationRows = (
+    await Promise.all(
+      photoIdChunks.map((chunk) =>
+        db
+          .select()
+          .from(schema.annotations)
+          .where(inArray(schema.annotations.photoId, chunk))
+          .orderBy(asc(schema.annotations.createdAt)),
+      ),
+    )
+  ).flat();
 
   const annotationsByVersion = new Map<string, AnnotationDTO[]>();
   const annotationsByPhoto = new Map<string, AnnotationDTO[]>();

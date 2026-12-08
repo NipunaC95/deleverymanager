@@ -1,4 +1,5 @@
 import { eq, inArray } from 'drizzle-orm';
+import { chunkArray } from './dbChunk';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
 import type { Env } from '../types';
@@ -139,14 +140,20 @@ export async function executeRetentionCleanup(
     const photoIds = photoRows.map((p) => p.id);
     const versionRows =
       photoIds.length > 0
-        ? await db
-            .select({
-              reviewR2Key: schema.photoVersions.reviewR2Key,
-              finalHiresR2Key: schema.photoVersions.finalHiresR2Key,
-              finalWebR2Key: schema.photoVersions.finalWebR2Key,
-            })
-            .from(schema.photoVersions)
-            .where(inArray(schema.photoVersions.photoId, photoIds))
+        ? (
+            await Promise.all(
+              chunkArray(photoIds).map((chunk) =>
+                db
+                  .select({
+                    reviewR2Key: schema.photoVersions.reviewR2Key,
+                    finalHiresR2Key: schema.photoVersions.finalHiresR2Key,
+                    finalWebR2Key: schema.photoVersions.finalWebR2Key,
+                  })
+                  .from(schema.photoVersions)
+                  .where(inArray(schema.photoVersions.photoId, chunk)),
+              ),
+            )
+          ).flat()
         : [];
 
     const keys: string[] = [];
