@@ -4,7 +4,7 @@ import * as schema from '../db/schema';
 import type { AppEnv } from '../types';
 import { verifyPassword } from '../lib/crypto';
 import { presignR2Get } from '../lib/r2';
-import { hydrateGalleryPhotos, toGalleryDTO } from '../lib/galleryMapper';
+import { hydrateGalleryPhotosPage, toGalleryDTO } from '../lib/galleryMapper';
 import { dispatchNotificationWebhook } from '../lib/notify';
 import { runInBackground } from '../lib/background';
 import {
@@ -157,12 +157,17 @@ clientPortalRoutes.get('/:slug', async (c) => {
     return c.json({ error: 'This gallery link has expired.' }, 403);
   }
 
-  const photos =
+  const limitParam = Number(c.req.query('limit'));
+  const offsetParam = Number(c.req.query('offset'));
+  const photoPage =
     gallery.status === 'DRAFT'
-      ? []
-      : await hydrateGalleryPhotos(db, c.env, origin, gallery.id, {
+      ? { photos: [], totalPhotos: 0, selectedCount: 0, hasMore: false }
+      : await hydrateGalleryPhotosPage(db, c.env, origin, gallery.id, {
           includeAdminKeys: false,
+          limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 50,
+          offset: Number.isFinite(offsetParam) && offsetParam >= 0 ? offsetParam : 0,
         });
+  const { photos, totalPhotos, selectedCount, hasMore } = photoPage;
 
   let coverThumbR2Key: string | null = null;
   if (gallery.coverPhotoId) {
@@ -177,8 +182,8 @@ clientPortalRoutes.get('/:slug', async (c) => {
   const galleryDto = await toGalleryDTO(gallery, c.env, origin, {
     includeDownloadPin: false,
     coverThumbR2Key,
-    photoCount: photos.length,
-    selectedCount: photos.filter((p) => p.isSelected).length,
+    photoCount: totalPhotos,
+    selectedCount,
   });
 
   const pinRequired = Boolean(gallery.downloadPin && gallery.downloadPin.trim().length > 0);
@@ -187,6 +192,8 @@ clientPortalRoutes.get('/:slug', async (c) => {
   return c.json({
     gallery: galleryDto,
     photos,
+    totalPhotos,
+    hasMore,
     pinRequired,
     pinVerified,
   });

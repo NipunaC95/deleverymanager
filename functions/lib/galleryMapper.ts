@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { chunkArray } from './dbChunk';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
@@ -63,6 +63,55 @@ export function parseWatermarkConfig(json: string): WatermarkConfig {
   }
 }
 
+export interface PaginatedPhotosResult {
+  photos: PhotoDTO[];
+  totalPhotos: number;
+  selectedCount: number;
+  hasMore: boolean;
+}
+
+export async function hydrateGalleryPhotosPage(
+  db: DrizzleD1Database<typeof schema>,
+  env: Env,
+  origin: string,
+  galleryId: string,
+  options: { includeAdminKeys?: boolean; limit?: number; offset?: number },
+): Promise<PaginatedPhotosResult> {
+  const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
+  const offset = Math.max(options.offset ?? 0, 0);
+
+  const [countRow] = await db
+    .select({
+      total: sql<number>`count(*)`,
+      selected: sql<number>`sum(case when ${schema.photos.isSelected} = 1 then 1 else 0 end)`,
+    })
+    .from(schema.photos)
+    .where(eq(schema.photos.galleryId, galleryId));
+
+  const totalPhotos = Number(countRow?.total ?? 0);
+  const selectedCount = Number(countRow?.selected ?? 0);
+
+  if (totalPhotos === 0 || offset >= totalPhotos) {
+    return { photos: [], totalPhotos, selectedCount, hasMore: false };
+  }
+
+  const photoRows = await db
+    .select()
+    .from(schema.photos)
+    .where(eq(schema.photos.galleryId, galleryId))
+    .orderBy(asc(schema.photos.sortOrder), asc(schema.photos.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const photos = await hydratePhotoRows(db, env, origin, photoRows, options);
+  return {
+    photos,
+    totalPhotos,
+    selectedCount,
+    hasMore: offset + photos.length < totalPhotos,
+  };
+}
+
 export async function hydrateGalleryPhotos(
   db: DrizzleD1Database<typeof schema>,
   env: Env,
@@ -75,6 +124,17 @@ export async function hydrateGalleryPhotos(
     .from(schema.photos)
     .where(eq(schema.photos.galleryId, galleryId))
     .orderBy(asc(schema.photos.sortOrder), asc(schema.photos.createdAt));
+
+  return hydratePhotoRows(db, env, origin, photoRows, options);
+}
+
+async function hydratePhotoRows(
+  db: DrizzleD1Database<typeof schema>,
+  env: Env,
+  origin: string,
+  photoRows: (typeof schema.photos.$inferSelect)[],
+  options: { includeAdminKeys?: boolean },
+): Promise<PhotoDTO[]> {
 
   if (photoRows.length === 0) return [];
 

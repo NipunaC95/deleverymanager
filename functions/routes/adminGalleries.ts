@@ -16,7 +16,7 @@ import { runInBackground } from '../lib/background';
 import { dispatchNotificationWebhook, sendResendEmail } from '../lib/notify';
 import { executeRetentionCleanup } from '../lib/retention';
 import {
-  hydrateGalleryPhotos,
+  hydrateGalleryPhotosPage,
   parseBrandingConfig,
   parseWatermarkConfig,
   toGalleryDTO,
@@ -281,9 +281,19 @@ adminGalleryRoutes.get('/:id', async (c) => {
     return c.json({ error: 'Gallery not found.' }, 404);
   }
 
-  const photos = await hydrateGalleryPhotos(db, c.env, origin, row.id, {
-    includeAdminKeys: true,
-  });
+  const limitParam = Number(c.req.query('limit'));
+  const offsetParam = Number(c.req.query('offset'));
+  const { photos, totalPhotos, selectedCount, hasMore } = await hydrateGalleryPhotosPage(
+    db,
+    c.env,
+    origin,
+    row.id,
+    {
+      includeAdminKeys: true,
+      limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 50,
+      offset: Number.isFinite(offsetParam) && offsetParam >= 0 ? offsetParam : 0,
+    },
+  );
 
   let coverThumbR2Key: string | null = null;
   if (row.coverPhotoId) {
@@ -298,8 +308,8 @@ adminGalleryRoutes.get('/:id', async (c) => {
   const gallery = await toGalleryDTO(row, c.env, origin, {
     includeDownloadPin: true,
     coverThumbR2Key,
-    photoCount: photos.length,
-    selectedCount: photos.filter((p) => p.isSelected).length,
+    photoCount: totalPhotos,
+    selectedCount,
   });
 
   try {
@@ -335,6 +345,8 @@ adminGalleryRoutes.get('/:id', async (c) => {
   return c.json({
     gallery,
     photos,
+    totalPhotos,
+    hasMore,
     downloadLogs,
     notifications: notifRows.map((n) => ({
       ...n,
