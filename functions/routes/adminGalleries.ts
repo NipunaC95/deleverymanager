@@ -519,10 +519,9 @@ adminGalleryRoutes.post('/:id/grant-round', async (c) => {
     includeDownloadPin: true,
   });
 
-  c.get('logger').info('gallery.updated', {
+  c.get('logger').info('gallery.revision_round_granted', {
     galleryId: id,
-    updatedFields: Object.keys(updates),
-    ...(updates.status ? { fromStatus: existing.status, toStatus: updates.status } : {}),
+    maxRevisionRounds: nextMax,
   });
 
   return c.json({ gallery: dto });
