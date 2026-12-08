@@ -7,7 +7,6 @@ export interface Env {
   BUCKET?: R2Bucket;
   JWT_SECRET?: string;
   LOG_LEVEL?: string;
-  LOG_LEVEL?: string;
 
   // Google SSO (OAuth 2.0 + PKCE)
   GOOGLE_CLIENT_ID?: string;
@@ -34,7 +33,8 @@ export interface Env {
 
 export interface AppVariables {
   db: DrizzleD1Database<typeof schema>;
-  requestId?: string;
+  requestId: string;
+  logger: Logger;
   admin?: {
     id: string;
     email: string;

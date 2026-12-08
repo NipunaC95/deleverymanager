@@ -1,44 +1,99 @@
-type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+import {
+  parseLogLevel,
+  sanitizeFields,
+  serializeError,
+  shouldLog,
+  type LogFields,
+  type LogLevel,
+  type LogRecord,
+} from '@shared/logger';
 
-type LogFields = Record<string, unknown>;
+export type { LogLevel, LogFields, LogRecord };
 
-const LEVEL_PRIORITY: Record<LogLevel, number> = {
-  debug: 10,
-  info: 20,
-  warn: 30,
-  error: 40,
-};
-
-function normalizeLevel(value?: string): LogLevel {
-  if (value && value in LEVEL_PRIORITY) return value as LogLevel;
-  return 'info';
+export interface Logger {
+  debug(event: string, fields?: LogFields, message?: string): void;
+  info(event: string, fields?: LogFields, message?: string): void;
+  warn(event: string, fields?: LogFields, message?: string): void;
+  error(event: string, err?: unknown, fields?: LogFields, message?: string): void;
+  child(bindings: LogFields): Logger;
 }
 
-/** A small JSON logger suitable for Cloudflare Workers' console-based log pipeline. */
-export function createLogger(service: string, configuredLevel?: string) {
-  const minimumLevel = LEVEL_PRIORITY[normalizeLevel(configuredLevel)];
+const SERVICE_NAME = 'atelier-proof';
 
-  function write(level: LogLevel, event: string, fields: LogFields = {}): void {
-    if (LEVEL_PRIORITY[level] < minimumLevel) return;
+function writeLogLine(level: LogLevel, record: LogRecord): void {
+  const line = JSON.stringify(record);
+  switch (level) {
+    case 'error':
+      console.error(line);
+      break;
+    case 'warn':
+      console.warn(line);
+      break;
+    case 'info':
+      console.info(line);
+      break;
+    case 'debug':
+      console.debug(line);
+      break;
+  }
+}
 
-    const record = JSON.stringify({
+export function createLogger(options?: {
+  level?: string | LogLevel;
+  bindings?: LogFields;
+}): Logger {
+  const minLevel = parseLogLevel(options?.level, 'info');
+  const baseBindings = sanitizeFields(options?.bindings);
+
+  const emit = (
+    level: LogLevel,
+    event: string,
+    fields?: LogFields,
+    message?: string,
+    err?: unknown,
+  ) => {
+    if (!shouldLog(level, minLevel)) return;
+
+    const serializedError = err !== undefined ? serializeError(err) : undefined;
+    const cleanFields = sanitizeFields(fields);
+
+    const record: LogRecord = {
       timestamp: new Date().toISOString(),
       level,
-      service,
+      service: SERVICE_NAME,
       event,
-      ...fields,
-    });
+      ...(message ? { message } : {}),
+      ...baseBindings,
+      ...cleanFields,
+      ...(serializedError ? { error: serializedError } : {}),
+    };
 
-    if (level === 'error') console.error(record);
-    else if (level === 'warn') console.warn(record);
-    else if (level === 'debug') console.debug(record);
-    else console.info(record);
-  }
+    writeLogLine(level, record);
+  };
 
   return {
-    debug: (event: string, fields?: LogFields) => write('debug', event, fields),
-    info: (event: string, fields?: LogFields) => write('info', event, fields),
-    warn: (event: string, fields?: LogFields) => write('warn', event, fields),
-    error: (event: string, fields?: LogFields) => write('error', event, fields),
+    debug(event, fields, message) {
+      emit('debug', event, fields, message);
+    },
+    info(event, fields, message) {
+      emit('info', event, fields, message);
+    },
+    warn(event, fields, message) {
+      emit('warn', event, fields, message);
+    },
+    error(event, err, fields, message) {
+      emit('error', event, fields, message, err);
+    },
+    child(bindings) {
+      return createLogger({
+        level: minLevel,
+        bindings: {
+          ...baseBindings,
+          ...sanitizeFields(bindings),
+        },
+      });
+    },
   };
 }
+
+export const rootLogger = createLogger();
