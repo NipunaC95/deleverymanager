@@ -21,6 +21,7 @@ import type {
   PhotoDTO,
 } from '@shared/types';
 import { apiFetch, ApiError } from '@/lib/api';
+import { logger } from '@/lib/logger';
 import { downloadAssetsAsZip, type ZipProgress } from '@/lib/zipDownload';
 import { Button } from '@/components/ui/button';
 import {
@@ -397,7 +398,14 @@ export function ClientGalleryPage() {
       void apiFetch(`/api/g/${slug}/downloads/log`, {
         method: 'POST',
         body: JSON.stringify({ filename, variant, photoId: photoId ?? null }),
-      }).catch(() => {});
+      }).catch((err) => {
+        logger.warn('client.download_log_failed', {
+          slug,
+          filename,
+          variant,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      });
     },
     [slug],
   );

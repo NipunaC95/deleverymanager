@@ -32,6 +32,7 @@ import {
   type WatermarkPosition,
 } from '@shared/types';
 import { apiFetch, ApiError, uploadToPresignedUrl } from '@/lib/api';
+import { logger } from '@/lib/logger';
 import { fileToDataUrl, processImageInWorker } from '@/lib/imageProcessor';
 import { Button } from '@/components/ui/button';
 import {
@@ -214,7 +215,12 @@ export function AdminGalleryDetailPage() {
     if (activeTab !== 'selections' || !id) return;
     void apiFetch<ExportData>(`/api/admin/galleries/${id}/export-selections`)
       .then(setExportData)
-      .catch(() => {});
+      .catch((err) => {
+        logger.warn('gallery.export_selections_failed', {
+          galleryId: id,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      });
   }, [activeTab, id, photos]);
 
   const selectedPhotos = useMemo(() => photos.filter((p) => p.isSelected), [photos]);

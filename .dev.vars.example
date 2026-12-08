@@ -44,3 +44,6 @@ NOTIFICATION_WEBHOOK_URL=
 # Optional: Resend API key for transactional email reminders (https://resend.com)
 RESEND_API_KEY=
 RESEND_FROM_EMAIL=Delivery Manager <onboarding@resend.dev>
+
+# Optional: Structured JSON log threshold (debug | info | warn | error; default: info)
+LOG_LEVEL=info
