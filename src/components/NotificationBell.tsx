@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import type { NotificationDTO } from '@shared/types';
 import { apiFetch } from '@/lib/api';
+import { logger } from '@/lib/logger';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -23,8 +24,10 @@ export function NotificationBell() {
       }>('/api/admin/notifications');
       setNotifications(res.notifications);
       setUnreadCount(res.unreadCount);
-    } catch {
-      // Ignore transient polling errors
+    } catch (err) {
+      logger.debug('notifications.poll_failed', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
     }
   }, []);
 
