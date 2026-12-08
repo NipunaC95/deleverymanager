@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/cloudflare';
 import { Hono } from 'hono';
 import { handle } from 'hono/cloudflare-pages';
 import type { AppEnv } from '../types';
@@ -36,6 +37,7 @@ app.onError((err, c) => {
       bindings: { requestId, method: c.req.method, path: new URL(c.req.url).pathname },
     });
 
+  Sentry.captureException(err);
   logger.error('http.unhandled_error', err);
   c.header('X-Request-Id', requestId);
   return c.json({ error: 'Internal server error', requestId }, 500);

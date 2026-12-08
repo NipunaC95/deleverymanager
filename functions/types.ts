@@ -7,6 +7,8 @@ export interface Env {
   BUCKET?: R2Bucket;
   JWT_SECRET?: string;
   LOG_LEVEL?: string;
+  SENTRY_DSN?: string;
+  SENTRY_ENVIRONMENT?: string;
 
   // Google SSO (OAuth 2.0 + PKCE)
   GOOGLE_CLIENT_ID?: string;
