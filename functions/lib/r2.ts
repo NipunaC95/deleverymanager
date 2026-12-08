@@ -1,6 +1,7 @@
 import { AwsClient } from 'aws4fetch';
 import type { Env } from '../types';
 import { getJwtSecret, signJwt, verifyJwt } from './crypto';
+import { rootLogger, type Logger } from './logger';
 
 const DEFAULT_URL_TTL_SECONDS = 900; // 15 minutes
 
@@ -172,12 +173,19 @@ export async function presignR2Get(
   return `${origin}/api/r2-local?token=${encodeURIComponent(token)}`;
 }
 
-export async function deleteStorageObject(env: Env, key: string): Promise<void> {
+export async function deleteStorageObject(
+  env: Env,
+  key: string,
+  logger: Logger = rootLogger,
+): Promise<void> {
   const cfg = resolveS3Config(env);
   if (cfg) {
     const aws = createAwsClient(cfg);
     const url = buildS3ObjectUrl(cfg, key);
-    await aws.fetch(url, { method: 'DELETE' });
+    const res = await aws.fetch(url, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) {
+      logger.warn('storage.s3_delete_failed', { key, status: res.status });
+    }
     return;
   }
   if (env.BUCKET) {
@@ -216,6 +224,7 @@ function accumulateKeyBytes(
 export async function getLiveStorageUsage(
   env: Env,
   prefix?: string,
+  logger: Logger = rootLogger,
 ): Promise<LiveStorageUsage | null> {
   const cfg = resolveS3Config(env);
   if (cfg) {
@@ -244,6 +253,7 @@ export async function getLiveStorageUsage(
 
       const res = await aws.fetch(listUrl.toString(), { method: 'GET' });
       if (!res.ok) {
+        logger.warn('storage.s3_list_failed', { status: res.status, prefix: prefix ?? '' });
         return null;
       }
       const xml = await res.text();

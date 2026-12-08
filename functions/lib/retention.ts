@@ -3,6 +3,7 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
 import type { Env } from '../types';
 import { deleteStorageObject } from './r2';
+import { rootLogger, type Logger } from './logger';
 import type { AutoDeleteMode, StudioSettingsDTO } from '@shared/types';
 
 const CLEANUP_COOLDOWN_MS = 60 * 60 * 1000; // 1 hour
@@ -88,8 +89,9 @@ export function computeGalleryRetention(
 export async function executeRetentionCleanup(
   db: DrizzleD1Database<typeof schema>,
   env: Env,
-  options?: { force?: boolean },
+  options?: { force?: boolean; logger?: Logger },
 ): Promise<{ processedGalleries: number; deletedObjectsCount: number; lastCleanupAt: string }> {
+  const logger = options?.logger ?? rootLogger;
   const settings = await getOrCreateStudioSettings(db);
   const nowIso = new Date().toISOString();
 
@@ -159,8 +161,18 @@ export async function executeRetentionCleanup(
 
     const uniqueKeys = [...new Set(keys.filter(Boolean))];
     if (uniqueKeys.length > 0) {
-      await Promise.allSettled(uniqueKeys.map((k) => deleteStorageObject(env, k)));
-      deletedObjectsCount += uniqueKeys.length;
+      const results = await Promise.allSettled(
+        uniqueKeys.map((k) => deleteStorageObject(env, k, logger)),
+      );
+      const failedCount = results.filter((r) => r.status === 'rejected').length;
+      if (failedCount > 0) {
+        logger.warn('retention.storage_delete_partial_failure', {
+          galleryId: gallery.id,
+          failedCount,
+          attemptedCount: uniqueKeys.length,
+        });
+      }
+      deletedObjectsCount += uniqueKeys.length - failedCount;
     }
 
     if (settings.autoDeleteMode === 'full_gallery') {
@@ -184,6 +196,14 @@ export async function executeRetentionCleanup(
     .update(schema.studioSettings)
     .set({ lastCleanupAt: nowIso, updatedAt: nowIso })
     .where(eq(schema.studioSettings.id, 'default'));
+
+  if (processedGalleries > 0 || options?.force) {
+    logger.info('retention.cleanup_completed', {
+      force: Boolean(options?.force),
+      processedGalleries,
+      deletedObjectsCount,
+    });
+  }
 
   return { processedGalleries, deletedObjectsCount, lastCleanupAt: nowIso };
 }

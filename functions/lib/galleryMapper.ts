@@ -3,6 +3,7 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
 import type { Env } from '../types';
 import { presignR2Get } from './r2';
+import { rootLogger } from './logger';
 import {
   DEFAULT_BRANDING_CONFIG,
   DEFAULT_WATERMARK_CONFIG,
@@ -25,7 +26,10 @@ export function parseBrandingConfig(json: string | null): GalleryBrandingConfig 
       ...DEFAULT_BRANDING_CONFIG,
       ...parsed,
     };
-  } catch {
+  } catch (err) {
+    rootLogger.warn('mapper.invalid_branding_json', {
+      reason: err instanceof Error ? err.message : String(err),
+    });
     return { ...DEFAULT_BRANDING_CONFIG };
   }
 }
@@ -35,7 +39,10 @@ function parseStrokes(json: string | null): AnnotationPoint[][] | null {
   try {
     const parsed = JSON.parse(json) as unknown;
     return Array.isArray(parsed) ? (parsed as AnnotationPoint[][]) : null;
-  } catch {
+  } catch (err) {
+    rootLogger.warn('mapper.invalid_strokes_json', {
+      reason: err instanceof Error ? err.message : String(err),
+    });
     return null;
   }
 }
@@ -47,7 +54,10 @@ export function parseWatermarkConfig(json: string): WatermarkConfig {
       ...DEFAULT_WATERMARK_CONFIG,
       ...parsed,
     };
-  } catch {
+  } catch (err) {
+    rootLogger.warn('mapper.invalid_watermark_json', {
+      reason: err instanceof Error ? err.message : String(err),
+    });
     return { ...DEFAULT_WATERMARK_CONFIG };
   }
 }
