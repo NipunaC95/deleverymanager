@@ -84,11 +84,18 @@ export function ClientGalleryPage() {
   const [verifyingPin, setVerifyingPin] = useState(false);
 
   const [zipProgress, setZipProgress] = useState<ZipProgress | null>(null);
+  const [totalPhotos, setTotalPhotos] = useState(0);
+  const [hasMorePhotos, setHasMorePhotos] = useState(false);
+  const [loadingMorePhotos, setLoadingMorePhotos] = useState(false);
 
   const loadGalleryData = useCallback(async () => {
     if (!slug) return;
-    const galleryRes = await apiFetch<ClientGalleryResponse>(`/api/g/${slug}`);
+    const galleryRes = await apiFetch<
+      ClientGalleryResponse & { totalPhotos?: number; hasMore?: boolean }
+    >(`/api/g/${slug}?limit=50&offset=0`);
     setData(galleryRes);
+    setTotalPhotos(galleryRes.totalPhotos ?? galleryRes.photos.length);
+    setHasMorePhotos(Boolean(galleryRes.hasMore));
 
     if (galleryRes.gallery.status === 'DELIVERED' && galleryRes.pinVerified) {
       const dlRes = await apiFetch<{ assets: FinalDownloadAsset[] }>(
@@ -97,6 +104,30 @@ export function ClientGalleryPage() {
       setDownloads(dlRes.assets);
     }
   }, [slug]);
+
+  const loadMorePhotos = useCallback(async () => {
+    if (!slug || !data || loadingMorePhotos || !hasMorePhotos) return;
+    setLoadingMorePhotos(true);
+    try {
+      const nextRes = await apiFetch<
+        ClientGalleryResponse & { totalPhotos?: number; hasMore?: boolean }
+      >(`/api/g/${slug}?limit=50&offset=${data.photos.length}`);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              photos: [...prev.photos, ...nextRes.photos],
+            }
+          : prev,
+      );
+      setTotalPhotos(nextRes.totalPhotos ?? data.photos.length + nextRes.photos.length);
+      setHasMorePhotos(Boolean(nextRes.hasMore));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to load more photos');
+    } finally {
+      setLoadingMorePhotos(false);
+    }
+  }, [slug, data, loadingMorePhotos, hasMorePhotos]);
 
   const bootstrap = useCallback(async () => {
     if (!slug) return;
@@ -435,6 +466,19 @@ export function ClientGalleryPage() {
             <CardDescription>Loading private client gallery…</CardDescription>
           </CardHeader>
         </Card>
+        {hasMorePhotos && data && (
+          <div className="mt-8 flex justify-center">
+            <Button
+              variant="outline"
+              onClick={() => void loadMorePhotos()}
+              disabled={loadingMorePhotos}
+            >
+              {loadingMorePhotos
+                ? 'Loading more photos...'
+                : `Load more photos (${data.photos.length} of ${totalPhotos})`}
+            </Button>
+          </div>
+        )}
       </main>
     );
   }
@@ -455,6 +499,19 @@ export function ClientGalleryPage() {
             </CardDescription>
           </CardHeader>
         </Card>
+        {hasMorePhotos && data && (
+          <div className="mt-8 flex justify-center">
+            <Button
+              variant="outline"
+              onClick={() => void loadMorePhotos()}
+              disabled={loadingMorePhotos}
+            >
+              {loadingMorePhotos
+                ? 'Loading more photos...'
+                : `Load more photos (${data.photos.length} of ${totalPhotos})`}
+            </Button>
+          </div>
+        )}
       </main>
     );
   }
@@ -473,6 +530,19 @@ export function ClientGalleryPage() {
             </CardDescription>
           </CardHeader>
         </Card>
+        {hasMorePhotos && data && (
+          <div className="mt-8 flex justify-center">
+            <Button
+              variant="outline"
+              onClick={() => void loadMorePhotos()}
+              disabled={loadingMorePhotos}
+            >
+              {loadingMorePhotos
+                ? 'Loading more photos...'
+                : `Load more photos (${data.photos.length} of ${totalPhotos})`}
+            </Button>
+          </div>
+        )}
       </main>
     );
   }
@@ -520,6 +590,19 @@ export function ClientGalleryPage() {
             </form>
           </CardContent>
         </Card>
+        {hasMorePhotos && data && (
+          <div className="mt-8 flex justify-center">
+            <Button
+              variant="outline"
+              onClick={() => void loadMorePhotos()}
+              disabled={loadingMorePhotos}
+            >
+              {loadingMorePhotos
+                ? 'Loading more photos...'
+                : `Load more photos (${data.photos.length} of ${totalPhotos})`}
+            </Button>
+          </div>
+        )}
       </main>
     );
   }
@@ -1009,6 +1092,19 @@ export function ClientGalleryPage() {
             </>
           )
         ) : null}
+        {hasMorePhotos && data && (
+          <div className="mt-8 flex justify-center">
+            <Button
+              variant="outline"
+              onClick={() => void loadMorePhotos()}
+              disabled={loadingMorePhotos}
+            >
+              {loadingMorePhotos
+                ? 'Loading more photos...'
+                : `Load more photos (${data.photos.length} of ${totalPhotos})`}
+            </Button>
+          </div>
+        )}
       </main>
 
       <Dialog open={submitModalOpen} onOpenChange={setSubmitModalOpen}>

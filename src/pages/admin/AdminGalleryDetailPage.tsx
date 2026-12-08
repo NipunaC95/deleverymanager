@@ -119,6 +119,9 @@ export function AdminGalleryDetailPage() {
   const initialTab = (searchParams.get('tab') as TabKey | null) ?? 'proofs';
   const [gallery, setGallery] = useState<GalleryDTO | null>(null);
   const [photos, setPhotos] = useState<PhotoDTO[]>([]);
+  const [totalPhotos, setTotalPhotos] = useState(0);
+  const [hasMorePhotos, setHasMorePhotos] = useState(false);
+  const [loadingMorePhotos, setLoadingMorePhotos] = useState(false);
   const [downloadLogs, setDownloadLogs] = useState<DownloadLogDTO[]>([]);
   const [galleryNotifications, setGalleryNotifications] = useState<NotificationDTO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -190,9 +193,13 @@ export function AdminGalleryDetailPage() {
   const loadGallery = useCallback(async () => {
     if (!id) return;
     try {
-      const data = await apiFetch<AdminGalleryDetailResponse>(`/api/admin/galleries/${id}`);
+      const data = await apiFetch<
+        AdminGalleryDetailResponse & { totalPhotos?: number; hasMore?: boolean }
+      >(`/api/admin/galleries/${id}?limit=50&offset=0`);
       setGallery(data.gallery);
       setPhotos(data.photos);
+      setTotalPhotos(data.totalPhotos ?? data.photos.length);
+      setHasMorePhotos(Boolean(data.hasMore));
       setDownloadLogs(data.downloadLogs ?? []);
       setGalleryNotifications(data.notifications ?? []);
       syncSettingsFromGallery(data.gallery);
@@ -210,6 +217,23 @@ export function AdminGalleryDetailPage() {
   useEffect(() => {
     void loadGallery();
   }, [loadGallery]);
+
+  const loadMorePhotos = useCallback(async () => {
+    if (!id || loadingMorePhotos || !hasMorePhotos) return;
+    setLoadingMorePhotos(true);
+    try {
+      const data = await apiFetch<
+        AdminGalleryDetailResponse & { totalPhotos?: number; hasMore?: boolean }
+      >(`/api/admin/galleries/${id}?limit=50&offset=${photos.length}`);
+      setPhotos((prev) => [...prev, ...data.photos]);
+      setTotalPhotos(data.totalPhotos ?? photos.length + data.photos.length);
+      setHasMorePhotos(Boolean(data.hasMore));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to load more photos');
+    } finally {
+      setLoadingMorePhotos(false);
+    }
+  }, [id, loadingMorePhotos, hasMorePhotos, photos.length]);
 
   useEffect(() => {
     if (activeTab !== 'selections' || !id) return;
@@ -995,6 +1019,19 @@ export function AdminGalleryDetailPage() {
                 );
               })}
             </div>
+            {hasMorePhotos && (
+              <div className="mt-6 flex justify-center">
+                <Button
+                  variant="outline"
+                  onClick={() => void loadMorePhotos()}
+                  disabled={loadingMorePhotos}
+                >
+                  {loadingMorePhotos
+                    ? 'Loading more photos...'
+                    : `Load more photos (${photos.length} of ${totalPhotos})`}
+                </Button>
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="selections" className="mt-5">
