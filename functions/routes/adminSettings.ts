@@ -17,11 +17,17 @@ adminSettingsRoutes.use('*', requireAdmin);
 
 adminSettingsRoutes.get('/', async (c) => {
   const db = c.get('db');
+  const logger = c.get('logger');
   const settings = await getOrCreateStudioSettings(db);
 
   const [galleryRows, liveStorage] = await Promise.all([
     db.select().from(schema.galleries).orderBy(desc(schema.galleries.createdAt)),
-    getLiveStorageUsage(c.env).catch(() => null),
+    getLiveStorageUsage(c.env, undefined, logger).catch((err) => {
+      logger.warn('storage.live_usage_failed', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }),
   ]);
 
   const items: RetentionGalleryItem[] = galleryRows.map((g) => {
@@ -111,11 +117,19 @@ adminSettingsRoutes.patch('/', async (c) => {
     .where(eq(schema.studioSettings.id, 'default'));
 
   const settings = await getOrCreateStudioSettings(db);
+  c.get('logger').info('settings.updated', {
+    autoDeleteEnabled: settings.autoDeleteEnabled,
+    autoDeleteDays: settings.autoDeleteDays,
+    autoDeleteMode: settings.autoDeleteMode,
+    storageQuotaGb: settings.storageQuotaGb,
+  });
   return c.json({ settings });
 });
 
 adminSettingsRoutes.post('/run-cleanup', async (c) => {
   const db = c.get('db');
-  const result = await executeRetentionCleanup(db, c.env, { force: true });
+  const logger = c.get('logger');
+  const result = await executeRetentionCleanup(db, c.env, { force: true, logger });
+  logger.info('settings.manual_cleanup_triggered', result);
   return c.json({ ok: true, ...result });
 });

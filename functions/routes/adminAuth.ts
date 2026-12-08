@@ -118,8 +118,10 @@ adminAuthRoutes.get('/auth/google', async (c) => {
 });
 
 adminAuthRoutes.get('/auth/google/callback', async (c) => {
+  const logger = c.get('logger');
   const errorParam = c.req.query('error');
   if (errorParam) {
+    logger.warn('auth.google_callback_error', { oauthError: errorParam });
     return c.redirect(`/admin/login?error=${encodeURIComponent(errorParam)}`);
   }
 
@@ -129,6 +131,11 @@ adminAuthRoutes.get('/auth/google/callback', async (c) => {
   deleteCookie(c, OAUTH_STATE_COOKIE, { path: '/' });
 
   if (!code || !state || !stateCookie) {
+    logger.warn('auth.google_invalid_state', {
+      hasCode: Boolean(code),
+      hasState: Boolean(state),
+      hasStateCookie: Boolean(stateCookie),
+    });
     return c.redirect('/admin/login?error=invalid_state');
   }
 
@@ -137,12 +144,14 @@ adminAuthRoutes.get('/auth/google/callback', async (c) => {
     getJwtSecret(c.env.JWT_SECRET),
   );
   if (!parsedState || parsedState.state !== state) {
+    logger.warn('auth.google_state_mismatch');
     return c.redirect('/admin/login?error=invalid_state');
   }
 
   const clientId = c.env.GOOGLE_CLIENT_ID?.trim();
   const clientSecret = c.env.GOOGLE_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) {
+    logger.error('auth.google_sso_not_configured');
     return c.redirect('/admin/login?error=sso_not_configured');
   }
 
@@ -161,11 +170,13 @@ adminAuthRoutes.get('/auth/google/callback', async (c) => {
   });
 
   if (!tokenRes.ok) {
+    logger.error('auth.google_token_exchange_failed', undefined, { status: tokenRes.status });
     return c.redirect('/admin/login?error=token_exchange_failed');
   }
 
   const tokenJson = (await tokenRes.json()) as { access_token?: string };
   if (!tokenJson.access_token) {
+    logger.error('auth.google_token_missing');
     return c.redirect('/admin/login?error=token_exchange_failed');
   }
 
@@ -173,6 +184,7 @@ adminAuthRoutes.get('/auth/google/callback', async (c) => {
     headers: { Authorization: `Bearer ${tokenJson.access_token}` },
   });
   if (!userRes.ok) {
+    logger.error('auth.google_userinfo_failed', undefined, { status: userRes.status });
     return c.redirect('/admin/login?error=userinfo_failed');
   }
 
@@ -182,6 +194,7 @@ adminAuthRoutes.get('/auth/google/callback', async (c) => {
   };
   const email = profile.email?.trim().toLowerCase() ?? '';
   if (!email || !profile.email_verified) {
+    logger.warn('auth.google_unverified_email', { hasEmail: Boolean(email) });
     return c.redirect('/admin/login?error=unverified_email');
   }
 
@@ -197,6 +210,7 @@ adminAuthRoutes.get('/auth/google/callback', async (c) => {
 
   if (allowedList.length > 0) {
     if (!allowedList.includes(email)) {
+      logger.warn('auth.google_unauthorized_email', { emailDomain: email.split('@')[1] });
       return c.redirect('/admin/login?error=unauthorized_email');
     }
     if (!admin) {
@@ -207,6 +221,7 @@ adminAuthRoutes.get('/auth/google/callback', async (c) => {
         passwordHash: 'google-sso',
       });
       admin = { id, email, passwordHash: 'google-sso', createdAt: new Date().toISOString() };
+      logger.info('auth.admin_provisioned', { adminId: id });
     }
   } else {
     if (!admin) {
@@ -215,6 +230,7 @@ adminAuthRoutes.get('/auth/google/callback', async (c) => {
         .from(schema.admins);
       const adminCount = Number(countRows[0]?.count ?? 0);
       if (adminCount > 0) {
+        logger.warn('auth.google_unauthorized_email', { emailDomain: email.split('@')[1] });
         return c.redirect('/admin/login?error=unauthorized_email');
       }
       const id = crypto.randomUUID();
@@ -224,15 +240,18 @@ adminAuthRoutes.get('/auth/google/callback', async (c) => {
         passwordHash: 'google-sso',
       });
       admin = { id, email, passwordHash: 'google-sso', createdAt: new Date().toISOString() };
+      logger.info('auth.admin_provisioned', { adminId: id });
     }
   }
 
   await issueAdminCookie(c, { id: admin.id, email: admin.email });
+  logger.info('auth.google_login_success', { adminId: admin.id });
   return c.redirect('/admin');
 });
 
 adminAuthRoutes.post('/logout', (c) => {
   clearAdminCookie(c);
+  c.get('logger').info('auth.logout');
   return c.json({ ok: true });
 });
 

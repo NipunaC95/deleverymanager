@@ -84,15 +84,19 @@ export function clearClientCookie(c: Context<AppEnv>): void {
 }
 
 export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const logger = c.get('logger');
   const token = getCookie(c, ADMIN_COOKIE_NAME);
   if (!token) {
+    logger.warn('auth.admin_missing_token');
     return c.json({ error: 'Authentication required' }, 401);
   }
   const payload = await verifyJwt<AdminJwtPayload>(token, getJwtSecret(c.env.JWT_SECRET));
   if (!payload || payload.role !== 'admin' || !payload.sub || !payload.email) {
+    logger.warn('auth.admin_invalid_session');
     return c.json({ error: 'Invalid or expired session' }, 401);
   }
   c.set('admin', { id: payload.sub, email: payload.email });
+  c.set('logger', logger.child({ adminId: payload.sub }));
   await next();
 };
 
@@ -106,9 +110,11 @@ export async function readClientSession(
   if (!payload || payload.role !== 'client' || payload.slug !== slug) {
     return null;
   }
-  return {
+  const session = {
     galleryId: payload.galleryId,
     slug: payload.slug,
     pinVerified: Boolean(payload.pinVerified),
   };
+  c.set('clientSession', session);
+  return session;
 }
