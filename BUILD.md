@@ -180,7 +180,8 @@ email must be in `ADMIN_ALLOWED_EMAILS`. Verify with `curl https://<cdn-domain>/
 (`secrets.AWS_DEPLOY_ROLE_ARN`). A blocking **`security-audit` job runs first** (`npm ci` +
 `npm audit --audit-level=high`): if any package in the lockfile has a high/critical vulnerability,
 the pipeline fails and **deployment does not run** (outdated packages are reported informationally
-only). The same audit runs standalone in `.github/workflows/security.yml` on PRs and weekly;
+only). The audit covers the root lockfile (frontend + infra) **and** `lambda/package.json`
+(Lambda runtime/layer AWS SDK deps, its own lockfile) — both are blocking. The same audit runs standalone in `.github/workflows/security.yml` on PRs and weekly;
 Dependabot (`.github/dependabot.yml`) opens weekly fix PRs. Then `npm run lint`, `typecheck`,
 and `npm run deploy -- --stage <stage>`.
 Repo secrets: `JWT_SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `NOTIFICATION_WEBHOOK_URL`, `RESEND_API_KEY`;

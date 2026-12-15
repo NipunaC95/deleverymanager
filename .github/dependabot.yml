@@ -9,6 +9,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+  # Lambda runtime deps (handlers + shared layer) — versioned/audited separately from the root lockfile.
+  - package-ecosystem: npm
+    directory: /lambda
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
   - package-ecosystem: github-actions
     directory: /
     schedule:
