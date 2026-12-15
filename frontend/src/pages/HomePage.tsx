@@ -68,7 +68,7 @@ export function HomePage() {
               className="mx-auto h-7 gap-1.5 rounded-full bg-card px-3 font-mono text-[12px] font-medium sf-card-shadow"
             >
               <span className="size-1.5 rounded-full bg-[#147046] dark:bg-emerald-400" />
-              Cloudflare Pages · D1 · Presigned Zero-Worker Uploads
+              AWS · Lambda · API Gateway · Presigned Zero-Worker Uploads
             </Badge>
 
             <h1 className="text-4xl font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[56px]">
