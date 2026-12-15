@@ -14,7 +14,7 @@ Branch: `aws-build` · Stack: TypeScript end-to-end (frontend, Lambdas, CDK infr
 |---|---|---|
 | Frontend | **S3 + CloudFront** (Origin Access Control) | Vite/React 19 SPA in `frontend/`. CloudFront serves the SPA by default and forwards `/api/*` to API Gateway, so the app is same-origin (client cookies stay first-party). SPA fallback (`403/404 → /index.html`). |
 | API | **API Gateway HTTP API** | 39 routes registered in `infra/lib/routes.ts`. CORS preflight enabled. Cognito JWT authorizer (`$request.header.Authorization`) attached to every `/api/admin/*` route. |
-| Backend | **39 Lambdas** (one per route) | `NodejsFunction` (Node 22, esbuild bundle, `@aws-sdk/*` external). Each `lambda/handlers/<name>.ts` exports one `handler`. Shared code in `lambda/shared/` is bundled into every function. |
+| Backend | **39 Lambdas** (one per route) + **1 shared Lambda Layer** | `NodejsFunction` (Node 22, esbuild bundle; `@aws-sdk/*` and the layer package external). Each `lambda/handlers/<name>.ts` exports one thin `handler` and imports shared code (logger, http adapter, auth, crypto, DynamoDB repository, S3 storage, notify, retention) from the **`delivery-manager-shared`** layer package — built from `lambda/shared/**` by `scripts/build-layer.ts` into `lambda-layer/nodejs/node_modules/delivery-manager-shared/` and attached to every function. |
 | Admin auth | **Cognito User Pool + Hosted UI + Google federation** | OAuth 2.0 Authorization Code + PKCE. A PreSignUp Lambda auto-confirms federated users on the allowlist and adds them to the `admin` group. Frontend (`frontend/src/lib/cognito.ts`) exchanges the code, stores tokens, and sends `Authorization: Bearer <access-token>`. |
 | Client auth | Gallery password + 4-digit PIN (unchanged from original) | PBKDF2-SHA256 password hash, HS256 `HttpOnly` cookie (`atelier_client_session`, 3-day TTL) scoped to the gallery slug. Clients are **not** Cognito users. Secrets/cookies use `JWT_SECRET` env var. |
 | Database | **DynamoDB single table** (on-demand, PITR, GSI1 + GSI2) | See §3 for the key design. No VPC, no NAT, no RDS — Lambdas call DynamoDB/S3 directly. |
@@ -60,8 +60,13 @@ infra/                        CDK app (TypeScript, CommonJS)
   lambda/presignup/index.mjs  Cognito PreSignUp trigger (allowlist + admin group)
   cdk.json, tsconfig.json, package.json ({"type":"commonjs"} for __dirname in CDK)
 
+lambda-layer/               Lambda Layer asset dir (generated JS git-ignored,
+                              tsconfig.build.json tracked): nodejs/node_modules/
+                              delivery-manager-shared/** built from lambda/shared/
+
 scripts/
-  deploy.ts                   one-command deploy (see §5)
+  build-layer.ts              builds the shared Lambda Layer (tsc → CJS) + local symlink
+  deploy.ts                   one-command deploy (see §5; builds the layer first)
   dev-api.ts                  local HTTP shim serving Lambda handlers on :8788
   migrate-d1-to-dynamodb.ts   one-off Cloudflare D1 → DynamoDB data migration
 
@@ -207,6 +212,7 @@ npm run dev                                               # Vite on :5173, proxi
 | `npm run infra:synth` / `infra:diff` / `infra:bootstrap` | CDK synth / diff / bootstrap |
 | `npm run db:local` | DynamoDB Local via Docker |
 | `npm run db:migrate:d1` | One-off D1 → DynamoDB data migration |
+| `npm run build:layer` | Rebuild the shared Lambda Layer from `lambda/shared/**` (auto-run by synth/deploy scripts) |
 
 ---
 
