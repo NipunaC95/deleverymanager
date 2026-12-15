@@ -17,7 +17,9 @@
     "db:local": "docker run --rm -p 8000:8000 amazon/dynamodb-local -jar DynamoDBLocal.jar -inMemory",
     "db:migrate:d1": "tsx scripts/migrate-d1-to-dynamodb.ts",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"lambda/**/*.{ts,mts}\"",
+    "format:check": "prettier --check \"lambda/**/*.{ts,mts}\""
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1190.0",
@@ -55,6 +57,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
+    "prettier": "^3.10.3",
     "sass": "^1.85.1",
     "source-map-support": "^0.5.21",
     "tailwindcss": "^4.3.5",

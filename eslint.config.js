@@ -73,6 +73,28 @@ export default tseslint.config(
     },
   },
 
+  // Lambda code: enforce readable vertical spacing between statement groups
+  // (auto-fixable with `npm run lint:fix`). Prettier preserves these blank
+  // lines; ESLint inserts them where missing.
+  {
+    files: ['lambda/**/*.{ts,tsx}'],
+    rules: {
+      'padding-line-between-statements': [
+        'error',
+        { blankLine: 'always', prev: '*', next: 'function' },
+        { blankLine: 'always', prev: 'function', next: '*' },
+        { blankLine: 'always', prev: 'block-like', next: '*' },
+        { blankLine: 'always', prev: '*', next: 'block-like' },
+        { blankLine: 'always', prev: 'if', next: '*' },
+        { blankLine: 'always', prev: '*', next: 'if' },
+        { blankLine: 'always', prev: '*', next: 'return' },
+        { blankLine: 'always', prev: 'export', next: '*' },
+        { blankLine: 'always', prev: ['const', 'let', 'var'], next: 'expression' },
+        { blankLine: 'always', prev: 'expression', next: ['const', 'let', 'var'] },
+      ],
+    },
+  },
+
   // Plain JS files (e.g. Cognito PreSignUp trigger)
   {
     files: ['**/*.mjs', '**/*.js'],

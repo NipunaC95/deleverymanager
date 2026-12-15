@@ -201,6 +201,7 @@ npm run dev                                               # Vite on :5173, proxi
 | `npm run build` | Frontend production build → `frontend/dist/` |
 | `npm run typecheck` | Frontend + Lambda/scripts + infra (`tsc` ×3 configs) |
 | `npm run lint` / `lint:fix` | ESLint flat config (`eslint.config.js`): typescript-eslint + react-hooks for the frontend, Node rules for Lambda/infra/scripts |
+| `npm run format` / `format:check` | Prettier (`.prettierrc.json`, 100-col, single quotes) formatting for `lambda/**` |
 | `npm run deploy` | Full AWS deploy (`scripts/deploy.ts`) |
 | `npm run deploy:infra` | CDK deploy only (+ outputs file) |
 | `npm run infra:synth` / `infra:diff` / `infra:bootstrap` | CDK synth / diff / bootstrap |
