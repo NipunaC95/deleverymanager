@@ -20,7 +20,7 @@ Core workflows are unchanged: admin gallery creation + watermark studio + drag-a
 
 ```text
 frontend/               React frontend (Vite app: src/, index.html, vite.config.ts;
-                          Cognito login in frontend/src/lib/cognito.ts; deps installed at repo root)
+                          all API access via frontend/src/lib/api.ts (typed endpoint modules); deps installed at repo root)
 lambda/
   handlers/             one file per route (39 Lambdas)
   shared/               http adapter, db repository (DynamoDB), storage (S3), auth,

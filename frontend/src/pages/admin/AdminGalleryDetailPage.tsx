@@ -20,18 +20,30 @@ import { toast } from 'sonner';
 import {
   GALLERY_STATUSES,
   GALLERY_STATUS_LABELS,
-  type AdminGalleryDetailResponse,
   type DownloadLogDTO,
   type GalleryBrandingConfig,
   type GalleryDTO,
   type GalleryStatus,
   type NotificationDTO,
   type PhotoDTO,
-  type PresignUploadResponse,
   type WatermarkConfig,
   type WatermarkPosition,
 } from '@shared/types';
-import { apiFetch, ApiError, uploadToPresignedUrl } from '@/lib/api';
+import {
+  ApiError,
+  archivePreviews,
+  createPhotos,
+  createPhotoVersion,
+  deletePhoto,
+  exportSelections,
+  getGalleryDetail,
+  galleryExportUrl,
+  grantRevisionRound,
+  patchAdminAnnotation,
+  presignAndUpload,
+  sendReminder,
+  updateGallery,
+} from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { fileToDataUrl, processImageInWorker } from '@/lib/imageProcessor';
 import { Button } from '@/components/ui/button';
@@ -193,9 +205,7 @@ export function AdminGalleryDetailPage() {
   const loadGallery = useCallback(async () => {
     if (!id) return;
     try {
-      const data = await apiFetch<
-        AdminGalleryDetailResponse & { totalPhotos?: number; hasMore?: boolean }
-      >(`/api/admin/galleries/${id}?limit=50&offset=0`);
+      const data = await getGalleryDetail(id, { limit: 50, offset: 0 });
       setGallery(data.gallery);
       setPhotos(data.photos);
       setTotalPhotos(data.totalPhotos ?? data.photos.length);
@@ -222,9 +232,7 @@ export function AdminGalleryDetailPage() {
     if (!id || loadingMorePhotos || !hasMorePhotos) return;
     setLoadingMorePhotos(true);
     try {
-      const data = await apiFetch<
-        AdminGalleryDetailResponse & { totalPhotos?: number; hasMore?: boolean }
-      >(`/api/admin/galleries/${id}?limit=50&offset=${photos.length}`);
+      const data = await getGalleryDetail(id, { limit: 50, offset: photos.length });
       setPhotos((prev) => [...prev, ...data.photos]);
       setTotalPhotos(data.totalPhotos ?? photos.length + data.photos.length);
       setHasMorePhotos(Boolean(data.hasMore));
@@ -237,7 +245,7 @@ export function AdminGalleryDetailPage() {
 
   useEffect(() => {
     if (activeTab !== 'selections' || !id) return;
-    void apiFetch<ExportData>(`/api/admin/galleries/${id}/export-selections`)
+    void exportSelections(id)
       .then(setExportData)
       .catch((err) => {
         logger.warn('gallery.export_selections_failed', {
@@ -281,21 +289,15 @@ export function AdminGalleryDetailPage() {
   const handleStatusChange = async (nextStatus: GalleryStatus, forceStatus = false) => {
     if (!gallery) return;
     try {
-      const res = await apiFetch<{ gallery: GalleryDTO }>(
-        `/api/admin/galleries/${gallery.id}`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({ status: nextStatus, forceStatus }),
-        },
-      );
+      const updated = await updateGallery(gallery.id, { status: nextStatus, forceStatus });
       setGallery((prev) =>
         prev
           ? {
-              ...res.gallery,
+              ...updated,
               photoCount: prev.photoCount,
               selectedCount: prev.selectedCount,
             }
-          : res.gallery,
+          : updated,
       );
       toast.success(`Gallery moved to ${GALLERY_STATUS_LABELS[nextStatus]}`);
     } catch (err) {
@@ -306,16 +308,13 @@ export function AdminGalleryDetailPage() {
   const handleGrantExtraRound = async () => {
     if (!gallery) return;
     try {
-      const res = await apiFetch<{ gallery: GalleryDTO }>(
-        `/api/admin/galleries/${gallery.id}/grant-round`,
-        { method: 'POST' },
-      );
+      const updated = await grantRevisionRound(gallery.id);
       setGallery((prev) =>
-        prev ? { ...prev, maxRevisionRounds: res.gallery.maxRevisionRounds } : res.gallery,
+        prev ? { ...prev, maxRevisionRounds: updated.maxRevisionRounds } : updated,
       );
-      syncSettingsFromGallery(res.gallery);
+      syncSettingsFromGallery(updated);
       toast.success(
-        `Granted extra revision round (now ${res.gallery.maxRevisionRounds} total)`,
+        `Granted extra revision round (now ${updated.maxRevisionRounds} total)`,
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not grant round');
@@ -369,37 +368,19 @@ export function AdminGalleryDetailPage() {
         updateItem({ stage: 'uploading', progress: 35 });
 
         const [proofPresign, thumbPresign] = await Promise.all([
-          apiFetch<PresignUploadResponse>(
-            `/api/admin/galleries/${gallery.id}/presign-upload`,
-            {
-              method: 'POST',
-              body: JSON.stringify({
-                filename: file.name,
-                contentType: 'image/webp',
-                kind: 'proof',
-                photoId: item.id,
-              }),
+          presignAndUpload(
+            gallery.id,
+            { filename: file.name, contentType: 'image/webp', kind: 'proof', photoId: item.id },
+            processed.proofBlob,
+            (pct) => {
+              updateItem({ progress: 35 + Math.round(pct * 0.55) });
             },
           ),
-          apiFetch<PresignUploadResponse>(
-            `/api/admin/galleries/${gallery.id}/presign-upload`,
-            {
-              method: 'POST',
-              body: JSON.stringify({
-                filename: file.name,
-                contentType: 'image/webp',
-                kind: 'thumb',
-                photoId: item.id,
-              }),
-            },
+          presignAndUpload(
+            gallery.id,
+            { filename: file.name, contentType: 'image/webp', kind: 'thumb', photoId: item.id },
+            processed.thumbBlob!,
           ),
-        ]);
-
-        await Promise.all([
-          uploadToPresignedUrl(proofPresign, processed.proofBlob, (pct) => {
-            updateItem({ progress: 35 + Math.round(pct * 0.55) });
-          }),
-          uploadToPresignedUrl(thumbPresign, processed.thumbBlob!),
         ]);
 
         registeredPayload.push({
@@ -423,10 +404,7 @@ export function AdminGalleryDetailPage() {
 
     if (registeredPayload.length > 0) {
       try {
-        await apiFetch(`/api/admin/galleries/${gallery.id}/photos`, {
-          method: 'POST',
-          body: JSON.stringify({ photos: registeredPayload }),
-        });
+        await createPhotos(gallery.id, registeredPayload);
         toast.success(`Uploaded ${registeredPayload.length} stamped proof(s)`);
         await loadGallery();
       } catch (err) {
@@ -440,10 +418,7 @@ export function AdminGalleryDetailPage() {
   const handleSetCover = async (photoId: string) => {
     if (!gallery) return;
     try {
-      await apiFetch(`/api/admin/galleries/${gallery.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ coverPhotoId: photoId }),
-      });
+      await updateGallery(gallery.id, { coverPhotoId: photoId });
       setGallery((prev) => (prev ? { ...prev, coverPhotoId: photoId } : prev));
       toast.success('Cover photo updated');
     } catch (err) {
@@ -455,9 +430,7 @@ export function AdminGalleryDetailPage() {
     if (!gallery) return;
     if (!window.confirm(`Delete ${photo.originalFilename}?`)) return;
     try {
-      await apiFetch(`/api/admin/galleries/${gallery.id}/photos/${photo.id}`, {
-        method: 'DELETE',
-      });
+      await deletePhoto(gallery.id, photo.id);
       setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
       toast.success('Photo removed');
     } catch (err) {
@@ -489,59 +462,50 @@ export function AdminGalleryDetailPage() {
         reviewContentType = 'image/webp';
       }
 
-      const reviewPresign = await apiFetch<PresignUploadResponse>(
-        `/api/admin/galleries/${gallery.id}/presign-upload`,
+      const reviewPresign = await presignAndUpload(
+        gallery.id,
         {
-          method: 'POST',
-          body: JSON.stringify({
-            filename: versionReviewFile.name,
-            contentType: reviewContentType,
-            kind: 'review',
-            photoId: photo.id,
-            versionNumber: nextVersionNumber,
-          }),
+          filename: versionReviewFile.name,
+          contentType: reviewContentType,
+          kind: 'review',
+          photoId: photo.id,
+          versionNumber: nextVersionNumber,
         },
+        reviewBlob,
       );
-      await uploadToPresignedUrl(reviewPresign, reviewBlob);
 
       let finalHiresR2Key: string | null = null;
       const hiresSource =
         versionHiresFile ?? (stampReviewPreview && reuseCleanAsHires ? versionReviewFile : null);
 
       if (hiresSource) {
-        const hiresPresign = await apiFetch<PresignUploadResponse>(
-          `/api/admin/galleries/${gallery.id}/presign-upload`,
+        const hiresPresign = await presignAndUpload(
+          gallery.id,
           {
-            method: 'POST',
-            body: JSON.stringify({
-              filename: hiresSource.name,
-              contentType: hiresSource.type || 'application/octet-stream',
-              kind: 'final-hires',
-              photoId: photo.id,
-              versionNumber: nextVersionNumber,
-            }),
+            filename: hiresSource.name,
+            contentType: hiresSource.type || 'application/octet-stream',
+            kind: 'final-hires',
+            photoId: photo.id,
+            versionNumber: nextVersionNumber,
           },
+          hiresSource,
         );
-        await uploadToPresignedUrl(hiresPresign, hiresSource);
         finalHiresR2Key = hiresPresign.key;
       }
 
       let finalWebR2Key: string | null = null;
       if (versionWebFile) {
-        const webPresign = await apiFetch<PresignUploadResponse>(
-          `/api/admin/galleries/${gallery.id}/presign-upload`,
+        const webPresign = await presignAndUpload(
+          gallery.id,
           {
-            method: 'POST',
-            body: JSON.stringify({
-              filename: versionWebFile.name,
-              contentType: versionWebFile.type || 'image/webp',
-              kind: 'final-web',
-              photoId: photo.id,
-              versionNumber: nextVersionNumber,
-            }),
+            filename: versionWebFile.name,
+            contentType: versionWebFile.type || 'image/webp',
+            kind: 'final-web',
+            photoId: photo.id,
+            versionNumber: nextVersionNumber,
           },
+          versionWebFile,
         );
-        await uploadToPresignedUrl(webPresign, versionWebFile);
         finalWebR2Key = webPresign.key;
       }
 
@@ -549,15 +513,12 @@ export function AdminGalleryDetailPage() {
       if (hiresSource) totalVersionBytes += hiresSource.size;
       if (versionWebFile) totalVersionBytes += versionWebFile.size;
 
-      await apiFetch(`/api/admin/galleries/${gallery.id}/photos/${photo.id}/versions`, {
-        method: 'POST',
-        body: JSON.stringify({
-          versionNumber: nextVersionNumber,
-          reviewR2Key: reviewPresign.key,
-          finalHiresR2Key,
-          finalWebR2Key,
-          sizeBytes: totalVersionBytes,
-        }),
+      await createPhotoVersion(gallery.id, photo.id, {
+        versionNumber: nextVersionNumber,
+        reviewR2Key: reviewPresign.key,
+        finalHiresR2Key,
+        finalWebR2Key,
+        sizeBytes: totalVersionBytes,
       });
 
       toast.success(`Uploaded v${nextVersionNumber} for ${photo.originalFilename}`);
@@ -576,10 +537,7 @@ export function AdminGalleryDetailPage() {
   const handleToggleResolveAnnotation = async (annotationId: string, resolved: boolean) => {
     if (!gallery) return;
     try {
-      await apiFetch(`/api/admin/galleries/${gallery.id}/annotations/${annotationId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ resolved }),
-      });
+      await patchAdminAnnotation(gallery.id, annotationId, resolved);
       setPhotos((prev) =>
         prev.map((p) => ({
           ...p,
@@ -603,18 +561,11 @@ export function AdminGalleryDetailPage() {
     if (!gallery || !settingsForm) return;
     try {
       const dataUrl = await fileToDataUrl(file);
-      const presign = await apiFetch<PresignUploadResponse>(
-        `/api/admin/galleries/${gallery.id}/presign-upload`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            filename: file.name,
-            contentType: file.type || 'image/png',
-            kind: 'logo',
-          }),
-        },
+      const presign = await presignAndUpload(
+        gallery.id,
+        { filename: file.name, contentType: file.type || 'image/png', kind: 'logo' },
+        file,
       );
-      await uploadToPresignedUrl(presign, file);
       setSettingsForm({
         ...settingsForm,
         watermarkConfig: {
@@ -641,35 +592,29 @@ export function AdminGalleryDetailPage() {
           ? null
           : settingsForm.watermarkConfig.logoDataUrl,
       };
-      const res = await apiFetch<{ gallery: GalleryDTO }>(
-        `/api/admin/galleries/${gallery.id}`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({
-            title: settingsForm.title,
-            clientName: settingsForm.clientName,
-            clientEmail: settingsForm.clientEmail.trim() || null,
-            password: settingsForm.password || undefined,
-            maxSelections: settingsForm.maxSelections,
-            maxRevisionRounds: settingsForm.maxRevisionRounds,
-            downloadPin: settingsForm.downloadPin.trim() || null,
-            selectionDeadline: settingsForm.selectionDeadline || null,
-            expiresAt: settingsForm.expiresAt || null,
-            branding: settingsForm.branding,
-            watermarkConfig: wmToPersist,
-          }),
-        },
-      );
+      const updated = await updateGallery(gallery.id, {
+        title: settingsForm.title,
+        clientName: settingsForm.clientName,
+        clientEmail: settingsForm.clientEmail.trim() || null,
+        password: settingsForm.password || undefined,
+        maxSelections: settingsForm.maxSelections,
+        maxRevisionRounds: settingsForm.maxRevisionRounds,
+        downloadPin: settingsForm.downloadPin.trim() || null,
+        selectionDeadline: settingsForm.selectionDeadline || null,
+        expiresAt: settingsForm.expiresAt || null,
+        branding: settingsForm.branding,
+        watermarkConfig: wmToPersist,
+      });
       setGallery((prev) =>
         prev
           ? {
-              ...res.gallery,
+              ...updated,
               photoCount: prev.photoCount,
               selectedCount: prev.selectedCount,
             }
-          : res.gallery,
+          : updated,
       );
-      syncSettingsFromGallery(res.gallery);
+      syncSettingsFromGallery(updated);
       toast.success('Gallery settings saved');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Save failed');
@@ -681,11 +626,7 @@ export function AdminGalleryDetailPage() {
   const handleSendReminder = async () => {
     if (!gallery) return;
     try {
-      const res = await apiFetch<{
-        emailSent: boolean;
-        emailNote: string | null;
-        webhookDispatched: boolean;
-      }>(`/api/admin/galleries/${gallery.id}/send-reminder`, { method: 'POST' });
+      const res = await sendReminder(gallery.id);
       if (res.emailSent) {
         toast.success('Reminder email sent to client');
       } else if (res.webhookDispatched) {
@@ -708,10 +649,7 @@ export function AdminGalleryDetailPage() {
       return;
     }
     try {
-      const res = await apiFetch<{ purgedCount: number; archivedAt: string }>(
-        `/api/admin/galleries/${gallery.id}/archive-previews`,
-        { method: 'POST' },
-      );
+      const res = await archivePreviews(gallery.id);
       setGallery((prev) => (prev ? { ...prev, archivedAt: res.archivedAt } : prev));
       toast.success(`Archived gallery and purged ${res.purgedCount} unselected proof(s)`);
     } catch (err) {
@@ -1074,7 +1012,7 @@ export function AdminGalleryDetailPage() {
                   </Button>
                   <Button asChild size="sm">
                     <a
-                      href={`/api/admin/galleries/${gallery.id}/export-selections?format=csv`}
+                      href={galleryExportUrl(gallery.id, 'csv')}
                       download
                     >
                       <Download className="size-3.5" /> Export CSV
@@ -1082,7 +1020,7 @@ export function AdminGalleryDetailPage() {
                   </Button>
                   <Button asChild size="sm" variant="outline">
                     <a
-                      href={`/api/admin/galleries/${gallery.id}/export-selections?format=txt`}
+                      href={galleryExportUrl(gallery.id, 'txt')}
                       download
                     >
                       <Download className="size-3.5" /> Export .TXT

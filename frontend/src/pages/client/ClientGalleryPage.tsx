@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type {
-  AnnotationDTO,
   AnnotationPoint,
   ClientGalleryResponse,
   DownloadVariant,
@@ -20,7 +19,24 @@ import type {
   PhotoApprovalStatus,
   PhotoDTO,
 } from '@shared/types';
-import { apiFetch, ApiError } from '@/lib/api';
+import {
+  ApiError,
+  approveGallery,
+  createPhotoAnnotation,
+  createVersionAnnotation,
+  deleteClientAnnotation,
+  getClientGalleryPage,
+  getDownloads,
+  getGalleryInfo,
+  logDownload as logDownloadEvent,
+  patchSelection,
+  setPhotoApproval,
+  submitRevisions,
+  submitSelection,
+  unlockGallery,
+  verifyPin,
+} from '@/lib/api';
+import type { GalleryInfo as PublicInfo } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { downloadAssetsAsZip, type ZipProgress } from '@/lib/zipDownload';
 import { Button } from '@/components/ui/button';
@@ -48,17 +64,6 @@ import { GalleryStatusBadge, PhotoApprovalBadge } from '@/components/StatusBadge
 import { Lightbox } from '@/components/Lightbox';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { cn } from '@/lib/utils';
-
-interface PublicInfo {
-  slug: string;
-  title: string;
-  clientName: string;
-  status: string;
-  expired: boolean;
-  authenticated: boolean;
-  selectionDeadline: string | null;
-  expiresAt: string | null;
-}
 
 export function ClientGalleryPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -94,9 +99,11 @@ export function ClientGalleryPage() {
   const loadGalleryData = useCallback(
     async (selectedOnly = false) => {
       if (!slug) return;
-      const galleryRes = await apiFetch<
-        ClientGalleryResponse & { totalPhotos?: number; hasMore?: boolean; selectedOnly?: boolean }
-      >(`/api/g/${slug}?limit=50&offset=0${selectedOnly ? '&selectedOnly=true' : ''}`);
+      const galleryRes = await getClientGalleryPage(slug, {
+        limit: 50,
+        offset: 0,
+        selectedOnly,
+      });
       setData(galleryRes);
       setServerSelectedTotal(galleryRes.gallery.selectedCount ?? null);
       if (galleryRes.selectedOnly !== undefined) setFilterSelected(galleryRes.selectedOnly);
@@ -104,10 +111,7 @@ export function ClientGalleryPage() {
       setHasMorePhotos(Boolean(galleryRes.hasMore));
 
       if (galleryRes.gallery.status === 'DELIVERED' && galleryRes.pinVerified) {
-        const dlRes = await apiFetch<{ assets: FinalDownloadAsset[] }>(
-          `/api/g/${slug}/downloads`,
-        );
-        setDownloads(dlRes.assets);
+        setDownloads(await getDownloads(slug));
       }
     },
     [slug],
@@ -117,11 +121,11 @@ export function ClientGalleryPage() {
     if (!slug || !data || loadingMorePhotos || !hasMorePhotos) return;
     setLoadingMorePhotos(true);
     try {
-      const nextRes = await apiFetch<
-        ClientGalleryResponse & { totalPhotos?: number; hasMore?: boolean; selectedOnly?: boolean }
-      >(
-        `/api/g/${slug}?limit=50&offset=${data.photos.length}${filterSelected ? '&selectedOnly=true' : ''}`,
-      );
+      const nextRes = await getClientGalleryPage(slug, {
+        limit: 50,
+        offset: data.photos.length,
+        selectedOnly: filterSelected,
+      });
       setServerSelectedTotal(nextRes.gallery.selectedCount ?? null);
       setData((prev) =>
         prev
@@ -144,7 +148,7 @@ export function ClientGalleryPage() {
     if (!slug) return;
     setLoading(true);
     try {
-      const publicInfo = await apiFetch<PublicInfo>(`/api/g/${slug}/info`);
+      const publicInfo = await getGalleryInfo(slug);
       setInfo(publicInfo);
       if (publicInfo.authenticated && !publicInfo.expired) {
         await loadGalleryData();
@@ -170,10 +174,7 @@ export function ClientGalleryPage() {
     setUnlockError(null);
     setUnlocking(true);
     try {
-      await apiFetch(`/api/g/${slug}/unlock`, {
-        method: 'POST',
-        body: JSON.stringify({ password }),
-      });
+      await unlockGallery(slug, password);
       await loadGalleryData();
       setInfo((prev) => (prev ? { ...prev, authenticated: true } : prev));
     } catch (err) {
@@ -256,10 +257,7 @@ export function ClientGalleryPage() {
     );
 
     try {
-      await apiFetch(`/api/g/${slug}/photos/${photo.id}/selection`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isSelected: nextSelected }),
-      });
+      await patchSelection(slug, photo.id, { isSelected: nextSelected });
       setServerSelectedTotal((prev) =>
         prev === null ? prev : prev + (nextSelected ? 1 : -1),
       );
@@ -280,10 +278,7 @@ export function ClientGalleryPage() {
 
   const handleSaveNote = async (photo: PhotoDTO, note: string) => {
     if (!slug) return;
-    await apiFetch(`/api/g/${slug}/photos/${photo.id}/selection`, {
-      method: 'PATCH',
-      body: JSON.stringify({ selectionNote: note }),
-    });
+    await patchSelection(slug, photo.id, { selectionNote: note });
     setData((prev) =>
       prev
         ? {
@@ -301,7 +296,7 @@ export function ClientGalleryPage() {
     if (!slug) return;
     setSubmittingAction(true);
     try {
-      await apiFetch(`/api/g/${slug}/submit-selection`, { method: 'POST' });
+      await submitSelection(slug);
       setSubmitModalOpen(false);
       await loadGalleryData();
       toast.success('Final selection submitted to studio');
@@ -320,13 +315,12 @@ export function ClientGalleryPage() {
     strokes?: AnnotationPoint[][],
   ) => {
     if (!slug) return;
-    const res = await apiFetch<{ annotation: AnnotationDTO }>(
-      `/api/g/${slug}/photos/${photoId}/annotations`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ xPercent, yPercent, comment, strokes }),
-      },
-    );
+    const annotation = await createPhotoAnnotation(slug, photoId, {
+      xPercent,
+      yPercent,
+      comment,
+      strokes,
+    });
 
     setData((prev) => {
       if (!prev) return prev;
@@ -334,7 +328,7 @@ export function ClientGalleryPage() {
         ...prev,
         photos: prev.photos.map((p) =>
           p.id === photoId
-            ? { ...p, annotations: [...p.annotations, res.annotation] }
+            ? { ...p, annotations: [...p.annotations, annotation] }
             : p,
         ),
       };
@@ -350,13 +344,12 @@ export function ClientGalleryPage() {
     strokes?: AnnotationPoint[][],
   ) => {
     if (!slug) return;
-    const res = await apiFetch<{ annotation: AnnotationDTO }>(
-      `/api/g/${slug}/versions/${versionId}/annotations`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ xPercent, yPercent, comment, strokes }),
-      },
-    );
+    const annotation = await createVersionAnnotation(slug, versionId, {
+      xPercent,
+      yPercent,
+      comment,
+      strokes,
+    });
 
     setData((prev) => {
       if (!prev) return prev;
@@ -370,7 +363,7 @@ export function ClientGalleryPage() {
             approvalStatus: 'CHANGES_REQUESTED',
             versions: p.versions.map((v) =>
               v.id === versionId
-                ? { ...v, annotations: [...v.annotations, res.annotation] }
+                ? { ...v, annotations: [...v.annotations, annotation] }
                 : v,
             ),
           };
@@ -382,9 +375,7 @@ export function ClientGalleryPage() {
 
   const handleDeleteAnnotation = async (annotationId: string) => {
     if (!slug) return;
-    await apiFetch(`/api/g/${slug}/annotations/${annotationId}`, {
-      method: 'DELETE',
-    });
+    await deleteClientAnnotation(slug, annotationId);
     setData((prev) => {
       if (!prev) return prev;
       return {
@@ -404,10 +395,7 @@ export function ClientGalleryPage() {
   const handleSetApproval = async (photoId: string, approvalStatus: PhotoApprovalStatus) => {
     if (!slug) return;
     try {
-      await apiFetch(`/api/g/${slug}/photos/${photoId}/approval`, {
-        method: 'POST',
-        body: JSON.stringify({ approvalStatus }),
-      });
+      await setPhotoApproval(slug, photoId, approvalStatus);
       setData((prev) =>
         prev
           ? {
@@ -427,7 +415,7 @@ export function ClientGalleryPage() {
     if (!slug) return;
     setSubmittingAction(true);
     try {
-      await apiFetch(`/api/g/${slug}/submit-revisions`, { method: 'POST' });
+      await submitRevisions(slug);
       await loadGalleryData();
       toast.success('Revision requests sent to studio');
     } catch (err) {
@@ -441,7 +429,7 @@ export function ClientGalleryPage() {
     if (!slug) return;
     setSubmittingAction(true);
     try {
-      await apiFetch(`/api/g/${slug}/approve-gallery`, { method: 'POST' });
+      await approveGallery(slug);
       await loadGalleryData();
       toast.success('Gallery approved! Studio will prepare final files.');
     } catch (err) {
@@ -457,10 +445,7 @@ export function ClientGalleryPage() {
     setPinError(null);
     setVerifyingPin(true);
     try {
-      await apiFetch(`/api/g/${slug}/verify-pin`, {
-        method: 'POST',
-        body: JSON.stringify({ pin: pinInput }),
-      });
+      await verifyPin(slug, pinInput);
       await loadGalleryData();
       toast.success('Download PIN verified');
     } catch (err) {
@@ -473,10 +458,7 @@ export function ClientGalleryPage() {
   const logDownload = useCallback(
     (filename: string, variant: DownloadVariant, photoId?: string | null) => {
       if (!slug) return;
-      void apiFetch(`/api/g/${slug}/downloads/log`, {
-        method: 'POST',
-        body: JSON.stringify({ filename, variant, photoId: photoId ?? null }),
-      }).catch((err) => {
+      void logDownloadEvent(slug, { filename, variant, photoId: photoId ?? null }).catch((err) => {
         logger.warn('client.download_log_failed', {
           slug,
           filename,

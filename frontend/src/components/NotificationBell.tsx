@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import type { NotificationDTO } from '@shared/types';
-import { apiFetch } from '@/lib/api';
+import { listNotifications, markAllNotificationsRead, markNotificationRead } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -18,10 +18,7 @@ export function NotificationBell() {
 
   const loadNotifications = useCallback(async () => {
     try {
-      const res = await apiFetch<{
-        notifications: NotificationDTO[];
-        unreadCount: number;
-      }>('/api/admin/notifications');
+      const res = await listNotifications();
       setNotifications(res.notifications);
       setUnreadCount(res.unreadCount);
     } catch (err) {
@@ -47,7 +44,7 @@ export function NotificationBell() {
         prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)),
       );
       setUnreadCount((c) => Math.max(0, c - 1));
-      void apiFetch(`/api/admin/notifications/${item.id}/read`, { method: 'PATCH' });
+      void markNotificationRead(item.id);
     }
     setOpen(false);
     const targetTab = item.type === 'SELECTION_SUBMITTED' ? 'selections' : 'edits';
@@ -57,7 +54,7 @@ export function NotificationBell() {
   const handleMarkAllRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnreadCount(0);
-    await apiFetch('/api/admin/notifications/read-all', { method: 'POST' });
+    await markAllNotificationsRead();
   };
 
   return (

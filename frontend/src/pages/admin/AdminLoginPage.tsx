@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { apiFetch } from '@/lib/api';
-import { cognitoConfig, redirectToHostedUi, handleOAuthCallback, getAccessToken, clearTokens } from '@/lib/cognito';
+import { clearTokens, cognitoConfig, getAccessToken, getMe, handleOAuthCallback, redirectToHostedUi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import type { AdminRecord } from '@shared/types';
 
 function GoogleMark() {
   return (
@@ -34,7 +32,7 @@ export function AdminLoginPage() {
         if (hadCode) await handleOAuthCallback();
         if (getAccessToken()) {
           try {
-            await apiFetch<{ admin: AdminRecord }>('/api/admin/me');
+            await getMe();
             if (active) navigate('/admin', { replace: true });
             return;
           } catch {

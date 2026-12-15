@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AdminRecord, GalleryDTO } from '@shared/types';
-import { apiFetch, ApiError } from '@/lib/api';
+import { ApiError, getMe, listGalleries, logoutAdmin } from '@/lib/api';
 import { AdminHeader } from '@/components/AdminHeader';
 import { GalleryStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -114,11 +114,8 @@ export function AdminCalendarPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const [me, res] = await Promise.all([
-        apiFetch<{ admin: AdminRecord }>('/api/admin/me'),
-        apiFetch<{ galleries: GalleryDTO[] }>('/api/admin/galleries'),
-      ]);
-      setAdmin(me.admin);
+      const [admin, res] = await Promise.all([getMe(), listGalleries()]);
+      setAdmin(admin);
       setGalleries(res.galleries);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -136,7 +133,7 @@ export function AdminCalendarPage() {
   }, [loadData]);
 
   const handleLogout = async () => {
-    await apiFetch('/api/admin/logout', { method: 'POST' });
+    await logoutAdmin();
     navigate('/admin/login', { replace: true });
   };
 

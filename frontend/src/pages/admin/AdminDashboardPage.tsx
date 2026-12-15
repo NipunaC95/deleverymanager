@@ -18,7 +18,7 @@ import {
   type WatermarkConfig,
   type WatermarkPosition,
 } from '@shared/types';
-import { apiFetch, ApiError } from '@/lib/api';
+import { ApiError, createGallery, deleteGallery, getMe, listGalleries, logoutAdmin } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -80,11 +80,9 @@ export function AdminDashboardPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const me = await apiFetch<{ admin: AdminRecord }>('/api/admin/me');
-      setAdmin(me.admin);
-      const res = await apiFetch<{
-        galleries: GalleryDTO[];
-      }>('/api/admin/galleries');
+      const admin = await getMe();
+      setAdmin(admin);
+      const res = await listGalleries();
       setGalleries(res.galleries);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -115,7 +113,7 @@ export function AdminDashboardPage() {
   }, [galleries, search, statusFilter]);
 
   const handleLogout = async () => {
-    await apiFetch('/api/admin/logout', { method: 'POST' });
+    await logoutAdmin();
     navigate('/admin/login', { replace: true });
   };
 
@@ -131,7 +129,7 @@ export function AdminDashboardPage() {
     );
     if (!confirmed) return;
     try {
-      await apiFetch(`/api/admin/galleries/${gallery.id}`, { method: 'DELETE' });
+      await deleteGallery(gallery.id);
       setGalleries((prev) => prev.filter((g) => g.id !== gallery.id));
       toast.success('Gallery deleted');
     } catch (err) {
@@ -144,25 +142,22 @@ export function AdminDashboardPage() {
     setFormError(null);
     setCreating(true);
     try {
-      const res = await apiFetch<{ gallery: GalleryDTO }>('/api/admin/galleries', {
-        method: 'POST',
-        body: JSON.stringify({
-          title,
-          clientName,
-          clientEmail: clientEmail.trim() || null,
-          slug: slug.trim() || undefined,
-          password,
-          maxSelections,
-          maxRevisionRounds,
-          downloadPin: downloadPin.trim() || null,
-          selectionDeadline: selectionDeadline || null,
-          expiresAt: expiresAt || null,
-          watermarkConfig,
-        }),
+      const gallery = await createGallery({
+        title,
+        clientName,
+        clientEmail: clientEmail.trim() || null,
+        slug: slug.trim() || undefined,
+        password,
+        maxSelections,
+        maxRevisionRounds,
+        downloadPin: downloadPin.trim() || null,
+        selectionDeadline: selectionDeadline || null,
+        expiresAt: expiresAt || null,
+        watermarkConfig,
       });
       setCreateOpen(false);
       toast.success('Gallery created');
-      navigate(`/admin/galleries/${res.gallery.id}`);
+      navigate(`/admin/galleries/${gallery.id}`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not create gallery');
     } finally {

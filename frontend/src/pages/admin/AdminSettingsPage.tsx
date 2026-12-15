@@ -14,7 +14,7 @@ import type {
   AdminSettingsResponse,
   AutoDeleteMode,
 } from '@shared/types';
-import { apiFetch, ApiError } from '@/lib/api';
+import { ApiError, getMe, getSettings, logoutAdmin, patchSettings, runCleanup } from '@/lib/api';
 import { AdminHeader } from '@/components/AdminHeader';
 import { GalleryStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -71,11 +71,8 @@ export function AdminSettingsPage() {
 
   const loadSettings = useCallback(async () => {
     try {
-      const [me, res] = await Promise.all([
-        apiFetch<{ admin: AdminRecord }>('/api/admin/me'),
-        apiFetch<AdminSettingsResponse>('/api/admin/settings'),
-      ]);
-      setAdmin(me.admin);
+      const [admin, res] = await Promise.all([getMe(), getSettings()]);
+      setAdmin(admin);
       setData(res);
       setAutoDeleteEnabled(res.settings.autoDeleteEnabled);
       setAutoDeleteDays(res.settings.autoDeleteDays);
@@ -97,7 +94,7 @@ export function AdminSettingsPage() {
   }, [loadSettings]);
 
   const handleLogout = async () => {
-    await apiFetch('/api/admin/logout', { method: 'POST' });
+    await logoutAdmin();
     navigate('/admin/login', { replace: true });
   };
 
@@ -105,14 +102,11 @@ export function AdminSettingsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      await apiFetch('/api/admin/settings', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          autoDeleteEnabled,
-          autoDeleteDays,
-          autoDeleteMode,
-          storageQuotaGb,
-        }),
+      await patchSettings({
+        autoDeleteEnabled,
+        autoDeleteDays,
+        autoDeleteMode,
+        storageQuotaGb,
       });
       toast.success('Studio settings saved');
       await loadSettings();
@@ -136,10 +130,7 @@ export function AdminSettingsPage() {
 
     setCleaning(true);
     try {
-      const res = await apiFetch<{
-        processedGalleries: number;
-        deletedObjectsCount: number;
-      }>('/api/admin/settings/run-cleanup', { method: 'POST' });
+      const res = await runCleanup();
       toast.success(
         `Cleaned ${res.processedGalleries} project(s), deleted ${res.deletedObjectsCount} object(s).`,
       );
