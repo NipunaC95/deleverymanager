@@ -8,10 +8,13 @@ function escapeCsvCell(v: string): string {
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   const id = req.param('id');
   const format = req.queryParam('format');
   const gallery = await getGallery(id);
+
   if (!gallery) return fail(404, 'Gallery not found.');
+
   const selected = (await listPhotos(id)).filter((p) => p.isSelected);
   const filenames = selected.map((p) => p.originalFilename);
   const basenames = filenames.map((f) => f.replace(/\.[^/.]+$/, ''));
@@ -28,6 +31,7 @@ export const handler = createHandler(async (req) => {
       ].join(','),
     ),
   ].join('\n');
+
   if (format === 'csv')
     return respond(csv, {
       headers: {
@@ -35,6 +39,7 @@ export const handler = createHandler(async (req) => {
         'Content-Disposition': `attachment; filename="${gallery.slug}-selections.csv"`,
       },
     });
+
   if (format === 'txt')
     return respond(captureOneList, {
       headers: {

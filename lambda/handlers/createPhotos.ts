@@ -11,9 +11,12 @@ import {
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   const id = req.param('id');
   const gallery = await getGallery(id);
+
   if (!gallery) return fail(404, 'Gallery not found.');
+
   const body = req.json<{
     photos: Array<{
       id?: string;
@@ -28,8 +31,10 @@ export const handler = createHandler(async (req) => {
       sizeBytes?: number;
     }>;
   }>();
+
   if (!Array.isArray(body.photos) || body.photos.length === 0)
     return fail(400, 'At least one photo payload is required.');
+
   const existing = await listPhotos(id);
   let nextSort = existing.reduce((m, p) => Math.max(m, p.sortOrder), -1) + 1;
   const insertedIds: string[] = [];
@@ -53,13 +58,16 @@ export const handler = createHandler(async (req) => {
       createdAt: new Date().toISOString(),
     });
     insertedIds.push(photoId);
+
     if (typeof item.sizeBytes === 'number' && Number.isFinite(item.sizeBytes))
       addedBytes += Math.max(0, Math.round(item.sizeBytes));
   }
 
   if (addedBytes > 0) await addStorageBytes(id, addedBytes);
+
   if (!gallery.coverPhotoId && insertedIds[0])
     await updateGallery(id, { coverPhotoId: insertedIds[0] });
+
   await refreshGalleryCounters(id).catch(() => undefined);
 
   return json({ insertedIds }, 201);

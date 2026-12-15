@@ -10,10 +10,13 @@ import {
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   const galleryId = req.param('id');
   const photoId = req.param('photoId');
+
   if (!(await getPhotoInGallery(galleryId, photoId)))
     return fail(404, 'Photo not found in this gallery.');
+
   const body = req.json<{
     versionNumber?: number;
     reviewR2Key?: string;
@@ -25,7 +28,9 @@ export const handler = createHandler(async (req) => {
     sizeBytes?: number;
   }>();
   const reviewS3Key = body.reviewS3Key ?? body.reviewR2Key;
+
   if (!reviewS3Key) return fail(400, 'reviewR2Key is required.');
+
   let versionNumber = body.versionNumber ?? (await nextVersionNumber(photoId));
   const versionId = crypto.randomUUID();
 
@@ -56,6 +61,7 @@ export const handler = createHandler(async (req) => {
 
   if (typeof body.sizeBytes === 'number' && body.sizeBytes > 0)
     await addStorageBytes(galleryId, Math.round(body.sizeBytes));
+
   await updatePhoto(galleryId, photoId, { approvalStatus: 'PENDING' });
 
   return json({ id: versionId, versionNumber }, 201);

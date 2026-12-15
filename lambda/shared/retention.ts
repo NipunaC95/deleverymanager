@@ -36,8 +36,11 @@ export function computeGalleryRetention(
 ) {
   if (gallery.status !== 'DELIVERED')
     return { deleteAfterAt: null, daysRemaining: null, isDue: false };
+
   const baseMs = Date.parse(gallery.deliveredAt || gallery.createdAt);
+
   if (!Number.isFinite(baseMs)) return { deleteAfterAt: null, daysRemaining: null, isDue: false };
+
   const deleteAfterMs = baseMs + settings.autoDeleteDays * 86_400_000;
   const daysRemaining = Math.ceil((deleteAfterMs - Date.now()) / 86_400_000);
   const alreadyCleared = settings.autoDeleteMode === 'files_only' && Boolean(gallery.archivedAt);
@@ -82,6 +85,7 @@ export async function executeRetentionCleanup(options?: {
 
   for (const gallery of delivered) {
     const retention = computeGalleryRetention(gallery as GalleryItem, settings);
+
     if (!retention.isDue) continue;
 
     if (settings.autoDeleteMode === 'full_gallery') {
@@ -100,6 +104,7 @@ export async function executeRetentionCleanup(options?: {
   }
 
   await updateSettings({ lastCleanupAt: nowIso });
+
   if (processedGalleries > 0 || options?.force)
     logger?.info('retention.cleanup_completed', {
       force: Boolean(options?.force),

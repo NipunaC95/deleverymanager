@@ -13,14 +13,21 @@ export const handler = createHandler(async (req) => {
   const slug = req.param('slug');
   const versionId = req.param('versionId');
   const r = await sessionGallery(req, slug);
+
   if ('error' in r) return fail(r.status, r.error);
+
   const { gallery } = r;
+
   if (gallery.status !== 'IN_REVIEW')
     return fail(403, 'Annotations can only be added during review.');
+
   if (gallery.currentRevisionRound >= gallery.maxRevisionRounds)
     return fail(403, 'Maximum revision rounds reached. Only final approval is available.');
+
   const version = await getVersionById(versionId);
+
   if (!version || version.galleryId !== gallery.id) return fail(404, 'Photo version not found.');
+
   const body = req.json<{
     xPercent?: number;
     yPercent?: number;
@@ -31,6 +38,7 @@ export const handler = createHandler(async (req) => {
   const yPercent = Number(body.yPercent);
   const comment = body.comment?.trim() ?? '';
   const strokes = sanitizeStrokes(body.strokes);
+
   if (
     !Number.isFinite(xPercent) ||
     !Number.isFinite(yPercent) ||
@@ -41,6 +49,7 @@ export const handler = createHandler(async (req) => {
     !comment
   )
     return fail(400, 'Valid pin coordinates (0-100%) and comment are required.');
+
   const id = crypto.randomUUID();
   const revisionRound = gallery.currentRevisionRound + 1;
   const createdAt = new Date().toISOString();

@@ -106,7 +106,9 @@ export async function updateGallery(
   updates: Partial<Record<string, unknown>>,
 ): Promise<GalleryItem | null> {
   const g = await getGallery(id);
+
   if (!g) return null;
+
   const patch: Record<string, unknown> = { ...updates };
 
   if (updates.status && updates.status !== g.status) {
@@ -122,7 +124,9 @@ export async function updateGallery(
 
 export async function addStorageBytes(galleryId: string, bytes: number): Promise<void> {
   const g = await getGallery(galleryId, false);
+
   if (!g) return;
+
   await updateItem(galleryPK(galleryId), 'META', { storageBytes: (g.storageBytes ?? 0) + bytes });
 }
 
@@ -173,7 +177,9 @@ export async function updatePhoto(
   updates: Partial<Record<string, unknown>>,
 ): Promise<PhotoItem | null> {
   const photo = await getPhotoInGallery(galleryId, photoId);
+
   if (!photo) return null;
+
   const patch: Record<string, unknown> = { ...updates };
   let SK = photo.SK;
 
@@ -201,7 +207,9 @@ export async function updatePhoto(
 
 export async function deletePhoto(galleryId: string, photoId: string): Promise<void> {
   const photo = await getPhotoInGallery(galleryId, photoId);
+
   if (!photo) return;
+
   await deleteItem(photo.PK, photo.SK);
 }
 
@@ -302,6 +310,7 @@ export async function createNotification(
   await putItem(item);
 
   const s = await getSettings(false).catch(() => null);
+
   if (s) await updateItem('SETTINGS', 'DEFAULT', { unreadCount: (s.unreadCount ?? 0) + 1 });
 
   return item;
@@ -325,10 +334,13 @@ export async function getNotification(id: string): Promise<NotificationItem | nu
 
 export async function markNotificationRead(id: string): Promise<void> {
   const n = await getNotification(id);
+
   if (!n || n.isRead) return;
+
   await updateItem(n.PK, n.SK, { isRead: true });
 
   const s = await getSettings(false).catch(() => null);
+
   if (s)
     await updateItem('SETTINGS', 'DEFAULT', { unreadCount: Math.max(0, (s.unreadCount ?? 0) - 1) });
 }
@@ -373,7 +385,9 @@ export const SETTINGS_DEFAULTS: Omit<SettingsItem, 'PK' | 'SK' | 'entity'> = {
 
 export async function getSettings(createIfMissing = true): Promise<SettingsItem> {
   const existing = await getItem<SettingsItem>('SETTINGS', 'DEFAULT');
+
   if (existing) return existing;
+
   const item: SettingsItem = {
     PK: 'SETTINGS',
     SK: 'DEFAULT',
@@ -417,6 +431,7 @@ export async function refreshGalleryCounters(
     }
 
     const anns = await listAnnotations(p.id);
+
     if (anns.some((a) => !a.resolved)) flagged++;
   }
 
@@ -442,7 +457,9 @@ export async function collectGalleryStorageKeys(galleryId: string): Promise<stri
 
     for (const v of vs) {
       keys.push(v.reviewS3Key);
+
       if (v.finalHiresS3Key) keys.push(v.finalHiresS3Key);
+
       if (v.finalWebS3Key) keys.push(v.finalWebS3Key);
     }
   }
@@ -457,7 +474,9 @@ export async function cascadeDeletePhoto(photo: PhotoItem): Promise<string[]> {
 
   for (const v of vs) {
     keys.push(v.reviewS3Key);
+
     if (v.finalHiresS3Key) keys.push(v.finalHiresS3Key);
+
     if (v.finalWebS3Key) keys.push(v.finalWebS3Key);
   }
 
@@ -483,8 +502,11 @@ export async function cascadeDeleteGallery(gallery: GalleryItem): Promise<{ keys
 
     for (const v of vs) {
       keys.push(v.reviewS3Key);
+
       if (v.finalHiresS3Key) keys.push(v.finalHiresS3Key);
+
       if (v.finalWebS3Key) keys.push(v.finalWebS3Key);
+
       deleteKeys.push({ PK: v.PK, SK: v.SK });
     }
 

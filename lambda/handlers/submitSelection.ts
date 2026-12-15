@@ -10,22 +10,31 @@ import { listPhotos, listAnnotations, updateGallery } from '../shared/db/reposit
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');
   const r = await sessionGallery(req, slug);
+
   if ('error' in r) return fail(r.status, r.error);
+
   const { gallery } = r;
+
   if (gallery.status !== 'PROOFING') return fail(400, 'Selections have already been submitted.');
+
   if (isExpired(gallery.selectionDeadline)) return fail(403, 'The selection deadline has passed.');
+
   const all = await listPhotos(gallery.id);
   const selected = all.filter((p) => p.isSelected);
+
   if (!selected.length) return fail(400, 'Please select at least one photo before submitting.');
+
   if (selected.length > gallery.maxSelections)
     return fail(
       400,
       `You have selected ${selected.length} photos, exceeding the ${gallery.maxSelections} limit.`,
     );
+
   const flagged: typeof selected = [];
 
   for (const p of selected) {
     const anns = await listAnnotations(p.id);
+
     if (anns.some((a) => !a.resolved) || (p.selectionNote && p.selectionNote.trim()))
       flagged.push(p);
   }

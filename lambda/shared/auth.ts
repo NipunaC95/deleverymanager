@@ -38,8 +38,11 @@ export function clearClientCookie(): string {
 
 export function readClientSession(req: LambdaRequest, slug: string): ClientSession | null {
   const token = req.cookie(CLIENT_COOKIE_NAME);
+
   if (!token) return null;
+
   const payload = verifyJwt<ClientJwtPayload>(token);
+
   if (!payload || payload.role !== 'client' || payload.slug !== slug) return null;
 
   return {
@@ -65,16 +68,22 @@ export function resolveAdmin(req: LambdaRequest): AdminIdentity | null {
   }
 
   const claims = req.claims;
+
   if (!claims?.sub && !claims?.email) return null;
+
   const email = (claims.email ?? '').toLowerCase();
   const groups = claims.groups ?? [];
   const allow = env.adminAllowedEmails();
+
   if (groups.includes('admin')) return { id: claims.sub ?? email, email, groups };
+
   if (allow.length && email && allow.includes(email))
     return { id: claims.sub ?? email, email, groups };
+
   // When no allowlist/groups are configured (local single-admin deployment),
   // any verified Cognito token admitted by the API Gateway authorizer is accepted.
   if (!allow.length && !groups.length) return { id: claims.sub ?? email, email, groups };
+
   if (!allow.length && groups.length && !groups.includes('admin')) return null;
 
   return null;

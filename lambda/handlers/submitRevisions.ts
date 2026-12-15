@@ -5,11 +5,16 @@ import { listPhotos, listAnnotations, updateGallery } from '../shared/db/reposit
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');
   const r = await sessionGallery(req, slug);
+
   if ('error' in r) return fail(r.status, r.error);
+
   const { gallery } = r;
+
   if (gallery.status !== 'IN_REVIEW') return fail(400, 'Gallery is not currently in review.');
+
   if (gallery.currentRevisionRound >= gallery.maxRevisionRounds)
     return fail(403, 'Revision cap reached. Only final approval is allowed.');
+
   const nextRound = gallery.currentRevisionRound + 1;
   const photos = await listPhotos(gallery.id);
   const flagged: typeof photos = [];
@@ -20,6 +25,7 @@ export const handler = createHandler(async (req) => {
     const open = anns.filter((a) => !a.resolved);
 
     openCount += open.length;
+
     if (p.approvalStatus === 'CHANGES_REQUESTED' || open.length) flagged.push(p);
   }
 

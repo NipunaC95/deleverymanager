@@ -6,14 +6,18 @@ import { runBackground } from '../shared/notify';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   const id = req.param('id');
   const gallery = await getGallery(id);
+
   if (!gallery) return fail(404, 'Gallery not found.');
+
   if (gallery.status !== 'DELIVERED' && gallery.status !== 'APPROVED')
     return fail(
       400,
       'Archive cleanup is only available once the gallery is Approved or Delivered.',
     );
+
   const photos = await listPhotos(id);
   const keysToPurge: string[] = [];
 
@@ -28,6 +32,7 @@ export const handler = createHandler(async (req) => {
 
   await updateGallery(id, { archivedAt });
   req.logger.info('gallery.previews_archived', { galleryId: id, purgedCount: keysToPurge.length });
+
   if (keysToPurge.length)
     runBackground(deleteStorageObjects(keysToPurge), req.logger, 'archive_previews_storage');
 

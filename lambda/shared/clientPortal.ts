@@ -7,6 +7,7 @@ import { createNotification } from './db/repository';
 
 export function isExpired(iso: string | null): boolean {
   if (!iso) return false;
+
   const ts = Date.parse(iso);
 
   return Number.isFinite(ts) && ts < Date.now();
@@ -17,8 +18,11 @@ export async function sessionGallery(
   slug: string,
 ): Promise<{ session: ClientSession; gallery: GalleryItem } | { error: string; status: number }> {
   const session = readClientSession(req, slug);
+
   if (!session) return { error: 'Gallery access required.', status: 401 };
+
   const gallery = await getGallery(session.galleryId);
+
   if (!gallery) return { error: 'Gallery not found.', status: 404 };
 
   return { session, gallery };

@@ -20,9 +20,12 @@ function emit(
     ...bindings,
     ...(meta ?? {}),
   };
+
   if (err !== undefined)
     rec.error = err instanceof Error ? { message: err.message, stack: err.stack } : String(err);
+
   const line = JSON.stringify(rec);
+
   if (level === 'error') console.error(line);
   else if (level === 'warn') console.warn(line);
   else console.log(line);

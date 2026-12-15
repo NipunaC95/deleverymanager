@@ -11,9 +11,12 @@ import { getLiveStorageUsage } from '../shared/storage';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   const id = req.param('id');
   const row = await getGallery(id);
+
   if (!row) return fail(404, 'Gallery not found.');
+
   const limitParam = Number(req.queryParam('limit'));
   const offsetParam = Number(req.queryParam('offset'));
   const { photos, totalPhotos, selectedCount, hasMore } = await hydrateGalleryPhotosPage(id, {
@@ -38,6 +41,7 @@ export const handler = createHandler(async (req) => {
 
   try {
     const live = await getLiveStorageUsage(`galleries/${id}/`, req.logger);
+
     if (live) gallery.storageBytes = live.totalBytes;
   } catch {
     /* keep stored */

@@ -34,7 +34,9 @@ export function parseWatermarkConfig(input: unknown): WatermarkConfig {
       typeof input === 'string' ? JSON.parse(input) : input
     ) as Partial<WatermarkConfig>;
     const base = { ...DEFAULT_WATERMARK_CONFIG, ...(parsed ?? {}) };
+
     if ((base as WatermarkConfig).logoDataUrl === undefined) base.logoDataUrl = null;
+
     if ((base as WatermarkConfig).logoR2Key === undefined) base.logoR2Key = null;
 
     return base as WatermarkConfig;
@@ -87,6 +89,7 @@ export async function hydratePhoto(photo: PhotoItem, opts: HydrateOptions = {}):
 
   for (const a of annotations) {
     const dto = toAnnotationDTO(a);
+
     if (a.photoVersionId) {
       const l = annByVersion.get(a.photoVersionId) ?? [];
 
@@ -148,8 +151,10 @@ export async function hydrateGalleryPhotosPage(
   const all = await listPhotos(galleryId);
   const totalPhotos = all.length;
   const selectedCount = all.filter((p) => p.isSelected).length;
+
   if (totalPhotos === 0 || offset >= totalPhotos)
     return { photos: [], totalPhotos, selectedCount, hasMore: false };
+
   const page = all.slice(offset, offset + limit);
   const photos = await Promise.all(page.map((p) => hydratePhoto(p, options)));
 

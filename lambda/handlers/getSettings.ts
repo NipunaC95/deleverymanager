@@ -8,6 +8,7 @@ import type { GalleryStatus, RetentionGalleryItem } from '@shared/types';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   const settings = await getOrCreateStudioSettings();
   const [galleryRows, liveStorage] = await Promise.all([
     listGalleries(),

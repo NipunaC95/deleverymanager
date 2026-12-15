@@ -7,17 +7,24 @@ const VALID: DownloadVariant[] = ['hires', 'web', 'zip-hires', 'zip-web'];
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');
   const r = await sessionGallery(req, slug);
+
   if ('error' in r) return fail(r.status, r.error);
+
   const { session, gallery } = r;
+
   if (gallery.status !== 'DELIVERED') return fail(403, 'Gallery downloads are not active.');
+
   if (gallery.downloadPin && !session.pinVerified) return fail(403, 'PIN verification required.');
+
   const body = req.json<{
     photoId?: string | null;
     filename?: string;
     variant?: DownloadVariant;
   }>();
+
   if (!body.filename || !body.variant || !VALID.includes(body.variant))
     return fail(400, 'Valid filename and download variant required.');
+
   await createDownloadLog({
     id: crypto.randomUUID(),
     galleryId: gallery.id,

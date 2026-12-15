@@ -6,7 +6,9 @@ import { isExpired } from '../shared/clientPortal';
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');
   const gallery = await getGalleryBySlug(slug);
+
   if (!gallery) return fail(404, 'Gallery not found.');
+
   const session = readClientSession(req, slug);
   const expired = isExpired(gallery.expiresAt);
 

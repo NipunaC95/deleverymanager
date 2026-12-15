@@ -10,9 +10,13 @@ import {
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');
   const r = await sessionGallery(req, slug);
+
   if ('error' in r) return fail(r.status, r.error);
+
   const { gallery } = r;
+
   if (gallery.status !== 'IN_REVIEW') return fail(400, 'Gallery is not currently in review.');
+
   const photos = await listPhotos(gallery.id);
   for (const p of photos.filter((x) => x.isSelected))
     await updatePhoto(gallery.id, p.id, { approvalStatus: 'APPROVED' });

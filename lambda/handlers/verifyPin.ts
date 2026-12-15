@@ -5,9 +5,13 @@ import { issueClientCookie } from '../shared/auth';
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');
   const r = await sessionGallery(req, slug);
+
   if ('error' in r) return fail(r.status, r.error);
+
   const { gallery } = r;
+
   if (gallery.status !== 'DELIVERED') return fail(403, 'Gallery downloads are not yet released.');
+
   const body = req.json<{ pin?: string }>();
   const pin = body.pin?.trim() ?? '';
 

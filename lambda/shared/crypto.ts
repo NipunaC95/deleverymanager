@@ -18,9 +18,13 @@ export async function hashPassword(password: string): Promise<string> {
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const parts = stored.split('$');
+
   if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') return false;
+
   const iterations = Number(parts[1]);
+
   if (!Number.isFinite(iterations) || iterations < 10_000 || iterations > 500_000) return false;
+
   const salt = Buffer.from(parts[2]!, 'hex');
   const expected = Buffer.from(parts[3]!, 'hex');
   const derived = Buffer.from(
@@ -56,14 +60,19 @@ export function verifyJwt<T extends object>(
 ): (T & JwtPayloadBase) | null {
   try {
     const parts = token.split('.');
+
     if (parts.length !== 3) return null;
+
     const [header, body, sig] = parts as [string, string, string];
     const data = `${header}.${body}`;
     const expected = createHmac('sha256', secret).update(data).digest();
     const actual = Buffer.from(sig, 'base64url');
+
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+
     const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as T &
       JwtPayloadBase;
+
     if (typeof parsed.exp !== 'number' || parsed.exp < Math.floor(Date.now() / 1000)) return null;
 
     return parsed;

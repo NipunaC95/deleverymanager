@@ -8,8 +8,11 @@ export const handler = createHandler(async (req) => {
   const slug = req.param('slug');
   const body = req.json<{ password?: string }>();
   const password = body.password?.trim() ?? '';
+
   if (!password) return fail(400, 'Gallery password is required.');
+
   const gallery = await getGalleryBySlug(slug);
+
   if (!gallery) return fail(404, 'Gallery not found.');
 
   if (isExpired(gallery.expiresAt)) {

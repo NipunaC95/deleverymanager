@@ -79,6 +79,7 @@ export async function deleteStorageObject(key: string, logger: Logger = rootLogg
 
 export async function deleteStorageObjects(keys: string[]): Promise<void> {
   const unique = [...new Set(keys.filter(Boolean))];
+
   if (!unique.length || !env.assetsBucket()) return;
 
   for (let i = 0; i < unique.length; i += 1000) {
@@ -103,6 +104,7 @@ export async function getLiveStorageUsage(
   logger: Logger = rootLogger,
 ): Promise<LiveStorageUsage | null> {
   if (!env.assetsBucket()) return null;
+
   let totalBytes = 0,
     totalObjects = 0;
   const bytesByGallery: Record<string, number> = {};
@@ -124,6 +126,7 @@ export async function getLiveStorageUsage(
         totalObjects++;
 
         const m = o.Key?.match(/^galleries\/([^/]+)\//);
+
         if (m?.[1]) bytesByGallery[m[1]] = (bytesByGallery[m[1]] ?? 0) + (o.Size ?? 0);
       }
 
@@ -156,9 +159,13 @@ export function buildS3Key(
 ): string {
   const clean = sanitizeFilename(filename || 'asset');
   const unique = crypto.randomUUID().slice(0, 8);
+
   if (kind === 'logo') return `galleries/${galleryId}/branding/${unique}-${clean}`;
+
   if (kind === 'thumb') return `galleries/${galleryId}/thumbs/${photoId ?? unique}-${unique}.webp`;
+
   if (kind === 'proof') return `galleries/${galleryId}/proofs/${photoId ?? unique}-${unique}.webp`;
+
   const ver = versionNumber ?? 1;
 
   return `galleries/${galleryId}/versions/${photoId ?? unique}/v${ver}/${kind}-${unique}-${clean}`;

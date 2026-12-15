@@ -8,6 +8,7 @@ import { runBackground } from '../shared/notify';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   runBackground(executeRetentionCleanup({ logger: req.logger }), req.logger, 'retention_cleanup');
 
   const rows = await listGalleries();
@@ -48,6 +49,7 @@ export const handler = createHandler(async (req) => {
         selectedCount: counts.selectedCount,
         flaggedCount: counts.flaggedCount,
       });
+
       if (liveStorage) dto.storageBytes = liveStorage.bytesByGallery[row.id] ?? 0;
 
       return dto;

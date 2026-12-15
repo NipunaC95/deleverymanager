@@ -2,10 +2,12 @@ import type { AnnotationPoint } from '@shared/types';
 
 export function sanitizeStrokes(raw: unknown): AnnotationPoint[][] | null {
   if (!Array.isArray(raw) || raw.length === 0) return null;
+
   const cleaned: AnnotationPoint[][] = [];
 
   for (const stroke of raw.slice(0, 40)) {
     if (!Array.isArray(stroke) || stroke.length === 0) continue;
+
     const pts: AnnotationPoint[] = [];
 
     for (const pt of stroke.slice(0, 400)) {

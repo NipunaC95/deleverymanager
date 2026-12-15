@@ -16,6 +16,7 @@ let cached: DynamoDBDocumentClient | undefined;
 
 export function docClient(): DynamoDBDocumentClient {
   if (cached) return cached;
+
   const endpoint = env.dynamoEndpoint();
   const base = new DynamoDBClient(
     endpoint
@@ -66,14 +67,18 @@ export async function updateItem(
 ): Promise<void> {
   const setKeys = Object.keys(updates).filter((k) => updates[k] !== REMOVE);
   const removeKeys = Object.keys(updates).filter((k) => updates[k] === REMOVE);
+
   if (!setKeys.length && !removeKeys.length) return;
+
   const names: Record<string, string> = { ...(opts?.names ?? {}) };
   const values: Record<string, unknown> = {};
   const setParts: string[] = [];
 
   for (const k of setKeys) {
     const alias = names[k] ?? k;
+
     if (!names[k]) names[k] = k;
+
     const vAlias = `:v_${k}`;
 
     values[vAlias] = updates[k];
@@ -81,7 +86,9 @@ export async function updateItem(
   }
 
   const parts: string[] = [];
+
   if (setParts.length) parts.push(`SET ${setParts.join(', ')}`);
+
   if (removeKeys.length)
     parts.push(
       `REMOVE ${removeKeys
@@ -92,6 +99,7 @@ export async function updateItem(
         })
         .join(', ')}`,
     );
+
   await docClient().send(
     new UpdateCommand({
       TableName: table(),
@@ -122,6 +130,7 @@ export function chunk<T>(arr: T[], size: number): T[][] {
 export async function batchDelete(keys: Array<{ PK: string; SK: string }>): Promise<void> {
   for (const group of chunk(keys, 25)) {
     if (!group.length) continue;
+
     await docClient().send(
       new BatchWriteCommand({
         RequestItems: { [table()]: group.map((Key) => ({ DeleteRequest: { Key } })) },
@@ -133,6 +142,7 @@ export async function batchDelete(keys: Array<{ PK: string; SK: string }>): Prom
 export async function batchPut(items: Array<object>): Promise<void> {
   for (const group of chunk(items, 25)) {
     if (!group.length) continue;
+
     await docClient().send(
       new BatchWriteCommand({
         RequestItems: {
@@ -152,6 +162,7 @@ export async function batchGet<T = Record<string, unknown>>(
 
   for (const group of chunk(keys, 100)) {
     if (!group.length) continue;
+
     const r = await docClient().send(
       new BatchGetCommand({ RequestItems: { [table()]: { Keys: group } } }),
     );
@@ -223,6 +234,7 @@ export async function queryBy<T = Record<string, unknown>>(
 
     out.push(...((r.Items ?? []) as T[]));
     startKey = r.LastEvaluatedKey as Record<string, unknown> | undefined;
+
     if (opts.limit) break;
   } while (startKey);
 

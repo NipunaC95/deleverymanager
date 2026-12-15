@@ -14,10 +14,14 @@ export const handler = createHandler(async (req) => {
   }
 
   const id = req.param('id');
+
   if (!(await getGallery(id))) return fail(404, 'Gallery not found.');
+
   const body = req.json<PresignUploadRequest>();
+
   if (!body.filename || !body.contentType || !body.kind)
     return fail(400, 'filename, contentType, and kind are required.');
+
   const key = buildS3Key(id, body.kind, body.filename, body.photoId, body.versionNumber);
   const { uploadUrl, headers } = await presignPut(key, body.contentType);
 

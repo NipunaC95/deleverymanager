@@ -5,9 +5,12 @@ import { toGalleryDTO } from '../shared/galleryMapper';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   const id = req.param('id');
   const existing = await getGallery(id);
+
   if (!existing) return fail(404, 'Gallery not found.');
+
   const nextMax = existing.maxRevisionRounds + 1;
 
   await updateGallery(id, { maxRevisionRounds: nextMax });

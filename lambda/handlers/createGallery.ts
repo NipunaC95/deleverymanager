@@ -23,6 +23,7 @@ export function slugify(input: string): string {
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   const body = req.json<{
     title?: string;
     clientName?: string;
@@ -40,13 +41,19 @@ export const handler = createHandler(async (req) => {
   const title = body.title?.trim() ?? '';
   const clientName = body.clientName?.trim() ?? '';
   const password = body.password?.trim() ?? '';
+
   if (!title || !clientName || password.length < 4)
     return fail(400, 'Title, client name, and gallery password (min 4 chars) are required.');
+
   let slug = slugify(body.slug?.trim() || `${clientName}-${title}`);
+
   if (await getGalleryBySlug(slug)) slug = `${slug}-${crypto.randomUUID().slice(0, 4)}`;
+
   const downloadPin = body.downloadPin?.trim() ? body.downloadPin.trim() : null;
+
   if (downloadPin && !/^\d{4}$/.test(downloadPin))
     return fail(400, 'Download PIN must be a 4-digit code.');
+
   const watermarkConfig: WatermarkConfig = {
     ...DEFAULT_WATERMARK_CONFIG,
     ...body.watermarkConfig,

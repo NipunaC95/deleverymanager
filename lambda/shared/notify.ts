@@ -16,6 +16,7 @@ export async function dispatchNotificationWebhook(
   logger: Logger = rootLogger,
 ): Promise<void> {
   const url = env.webhookUrl();
+
   if (!url) return;
 
   try {
@@ -24,6 +25,7 @@ export async function dispatchNotificationWebhook(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+
     if (!res.ok)
       logger.warn('notify.webhook_non_ok', {
         event: payload.event,
@@ -49,6 +51,7 @@ export async function sendResendEmail(
   logger: Logger = rootLogger,
 ): Promise<{ sent: boolean; reason?: string }> {
   const apiKey = env.resendApiKey();
+
   if (!apiKey) return { sent: false, reason: 'RESEND_API_KEY is not configured' };
 
   try {

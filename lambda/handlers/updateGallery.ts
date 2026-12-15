@@ -12,9 +12,12 @@ import {
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
+
   const id = req.param('id');
   const existing = await getGallery(id);
+
   if (!existing) return fail(404, 'Gallery not found.');
+
   const body = req.json<{
     title?: string;
     clientName?: string;
@@ -35,13 +38,17 @@ export const handler = createHandler(async (req) => {
 
   if (body.title !== undefined) {
     const t = body.title.trim();
+
     if (!t) return fail(400, 'Title cannot be empty.');
+
     updates.title = t;
   }
 
   if (body.clientName !== undefined) {
     const cn = body.clientName.trim();
+
     if (!cn) return fail(400, 'Client name cannot be empty.');
+
     updates.clientName = cn;
   }
 
@@ -50,11 +57,13 @@ export const handler = createHandler(async (req) => {
   if (body.password !== undefined && body.password.trim().length > 0) {
     if (body.password.trim().length < 4)
       return fail(400, 'Gallery password must be at least 4 characters.');
+
     updates.passwordHash = await hashPassword(body.password.trim());
   }
 
   if (body.status !== undefined) {
     if (!GALLERY_STATUSES.includes(body.status)) return fail(400, 'Invalid gallery status.');
+
     const cur = existing.status as GalleryStatus;
 
     if (
@@ -66,25 +75,32 @@ export const handler = createHandler(async (req) => {
     }
 
     updates.status = body.status;
+
     if (body.status === 'DELIVERED' && cur !== 'DELIVERED')
       updates.deliveredAt = new Date().toISOString();
   }
 
   if (body.maxSelections !== undefined)
     updates.maxSelections = Math.max(1, Math.min(5000, Number(body.maxSelections)));
+
   if (body.maxRevisionRounds !== undefined)
     updates.maxRevisionRounds = Math.max(0, Math.min(20, Number(body.maxRevisionRounds)));
 
   if (body.downloadPin !== undefined) {
     const pin = body.downloadPin ? body.downloadPin.trim() : null;
+
     if (pin && !/^\d{4}$/.test(pin)) return fail(400, 'Download PIN must be 4 digits or empty.');
+
     updates.downloadPin = pin;
   }
 
   if (body.coverPhotoId !== undefined) updates.coverPhotoId = body.coverPhotoId;
+
   if (body.selectionDeadline !== undefined)
     updates.selectionDeadline = body.selectionDeadline || null;
+
   if (body.expiresAt !== undefined) updates.expiresAt = body.expiresAt || null;
+
   if (body.branding !== undefined)
     updates.branding = { ...parseBrandingConfig(existing.branding), ...body.branding };
 
@@ -102,6 +118,7 @@ export const handler = createHandler(async (req) => {
   }
 
   if (Object.keys(updates).length) await updateGallery(id, updates);
+
   const updated = await getGallery(id);
 
   req.logger.info('gallery.updated', { galleryId: id, updatedFields: Object.keys(updates) });

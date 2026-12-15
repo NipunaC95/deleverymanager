@@ -32,6 +32,7 @@ export class LambdaRequest {
 
     for (const part of cookieList.split(';')) {
       const idx = part.indexOf('=');
+
       if (idx > 0)
         this.cookiesMap.set(
           part.slice(0, idx).trim(),
