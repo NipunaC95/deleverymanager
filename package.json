@@ -48,7 +48,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@sentry/vite-plugin": "^11.24.0",
+    "@sentry/vite-plugin": "^11.27.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/aws-lambda": "^8.10.165",
     "@types/js-yaml": "^4.0.9",
