@@ -25,5 +25,15 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - name: Audit dependencies for vulnerabilities (fail on high/critical)
         run: npm audit --audit-level=high
+      - name: Audit Lambda runtime dependencies (handlers + shared layer)
+        working-directory: lambda
+        run: npm audit --audit-level=high
+      - name: Audit frontend manifest (root lockfile covers it when no dedicated lockfile)
+        run: |
+          if [ -f frontend/package-lock.json ]; then
+            (cd frontend && npm audit --audit-level=high)
+          else
+            echo "frontend/ has no lockfile — its dependencies are versioned in the root lockfile audited above"
+          fi
       - name: Outdated packages (informational only)
         run: npm outdated || true
