@@ -4,14 +4,26 @@ const ACCESS_KEY = 'dm_access_token';
 const ID_KEY = 'dm_id_token';
 const VERIFIER_KEY = 'dm_pkce_verifier';
 
-export interface CognitoConfig { domain: string; clientId: string; redirectUri: string; identityProvider?: string }
+export interface CognitoConfig {
+  /** Base URL incl. scheme, e.g. https://<pool>.auth.<region>.amazoncognito.com (prod)
+   *  or http://localhost:4566 (Floci local). */
+  baseUrl: string;
+  /** Path prefix before /login and /oauth2/... — '' on AWS, '/cognito-idp' on Floci. */
+  pathPrefix: string;
+  clientId: string;
+  redirectUri: string;
+  identityProvider?: string;
+}
 export function cognitoConfig(): CognitoConfig | null {
   const domain = (import.meta.env.VITE_COGNITO_DOMAIN as string | undefined)?.trim();
   const clientId = (import.meta.env.VITE_COGNITO_CLIENT_ID as string | undefined)?.trim();
   if (!domain || !clientId) return null;
   const redirectUri = (import.meta.env.VITE_COGNITO_REDIRECT_URI as string | undefined)?.trim() || `${window.location.origin}/admin/login`;
   const idp = (import.meta.env.VITE_COGNITO_IDENTITY_PROVIDER as string | undefined)?.trim();
-  return { domain: domain.replace(/^https?:\/\//, '').replace(/\/$/, ''), clientId, redirectUri, ...(idp ? { identityProvider: idp } : {}) };
+  const rawPrefix = (import.meta.env.VITE_COGNITO_PATH_PREFIX as string | undefined)?.trim() ?? '';
+  const pathPrefix = rawPrefix ? `/${rawPrefix.replace(/^\/+|\/+$/g, '')}` : '';
+  const baseUrl = /^https?:\/\//i.test(domain) ? domain.replace(/\/$/, '') : `https://${domain.replace(/\/$/, '')}`;
+  return { baseUrl, pathPrefix, clientId, redirectUri, ...(idp ? { identityProvider: idp } : {}) };
 }
 export function getAccessToken(): string | null {
   try { return localStorage.getItem(ACCESS_KEY); } catch { return null; }
@@ -34,7 +46,12 @@ export async function redirectToHostedUi() {
   sessionStorage.setItem(VERIFIER_KEY, verifier);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   const challenge = b64url(new Uint8Array(digest));
-  const url = new URL(`https://${cfg.domain}/login`);
+  // With a federated IdP (Google) go straight to the authorize endpoint, which
+  // redirects to the provider; otherwise use the managed login page. Works on
+  // both real Cognito (https://<domain>/oauth2/authorize|login) and Floci
+  // (http://localhost:4566/cognito-idp/oauth2/authorize|login).
+  const startPath = cfg.identityProvider ? `${cfg.pathPrefix}/oauth2/authorize` : `${cfg.pathPrefix}/login`;
+  const url = new URL(`${cfg.baseUrl}${startPath}`);
   url.searchParams.set('client_id', cfg.clientId);
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('scope', 'openid email profile');
@@ -54,7 +71,7 @@ export async function handleOAuthCallback(): Promise<boolean> {
   window.history.replaceState({}, '', window.location.pathname);
   if (!cfg || !verifier) return false;
   try {
-    const res = await fetch(`https://${cfg.domain}/oauth2/token`, {
+    const res = await fetch(`${cfg.baseUrl}${cfg.pathPrefix}/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
