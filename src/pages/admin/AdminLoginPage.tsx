@@ -1,52 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Copy } from 'lucide-react';
-import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api';
+import { cognitoConfig, redirectToHostedUi, handleOAuthCallback, getAccessToken, clearTokens } from '@/lib/cognito';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ThemeToggle } from '@/components/ThemeToggle';
-
-const OAUTH_ERROR_MESSAGES: Record<string, string> = {
-  access_denied: 'Google sign-in was cancelled.',
-  invalid_state: 'OAuth session expired or invalid. Please try signing in again.',
-  sso_not_configured:
-    'Google SSO is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to Cloudflare Pages secrets.',
-  token_exchange_failed:
-    'Google OAuth token exchange failed. Check your GOOGLE_CLIENT_SECRET and authorized redirect URI.',
-  userinfo_failed: 'Could not read your Google profile.',
-  unverified_email: 'Your Google account email must be verified to access Studio Admin.',
-  unauthorized_email:
-    'This Google account is not authorized for Studio Admin. Add your email to ADMIN_ALLOWED_EMAILS.',
-};
+import type { AdminRecord } from '@shared/types';
 
 function GoogleMark() {
   return (
     <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-      />
+      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.09H22.5l-6.57 5.67c-.77-.2-1.6-.31-2.43-.31-.83 0-1.66.11-2.43.31l-2.73-2.35v0zM12 4.74c1.38 0 2.63.48 3.62 1.42l2.71-2.71C16.68 1.95 14.46 1 12 1 8.36 1 5.2 3.07 3.65 6.06l3.14 2.43C7.55 6.44 9.57 4.74 12 4.74z" />
+      <path fill="#34A853" d="M6.79 14.24c-.2-.61-.31-1.25-.31-1.91s.11-1.3.31-1.91L3.65 8.99C2.99 10.31 2.62 11.8 2.62 13.33s.37 3.02 1.03 4.34z" />
+      <path fill="#FBBC05" d="M12 24c2.45 0 4.63-.81 6.18-2.2l-2.85-2.22c-.79.53-1.81.85-3.33.85-2.43 0-4.45-1.7-5.21-3.75L3.65 19.1C5.2 22.07 8.36 24 12 24z" />
+      <path fill="#EA4335" d="M23.5 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.45c-.28 1.5-1.13 3.03-2.62 4.06l2.85 2.22c1.67-1.54 2.82-3.81 2.82-8.52z" />
     </svg>
   );
 }
@@ -55,30 +23,29 @@ export function AdminLoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [checking, setChecking] = useState(true);
-  const [googleConfigured, setGoogleConfigured] = useState(true);
-  const [redirectUri, setRedirectUri] = useState('');
-
-  const errorCode = searchParams.get('error');
-  const errorMessage = errorCode
-    ? OAUTH_ERROR_MESSAGES[errorCode] ?? `Sign-in failed (${errorCode}).`
-    : null;
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const cfg = cognitoConfig();
 
   useEffect(() => {
     let active = true;
     const init = async () => {
       try {
-        const meRes = await fetch('/api/admin/me', { credentials: 'include' });
-        if (meRes.ok && active) {
-          navigate('/admin', { replace: true });
-          return;
+        const hadCode = new URLSearchParams(window.location.search).has('code');
+        if (hadCode) await handleOAuthCallback();
+        if (getAccessToken()) {
+          try {
+            await apiFetch<{ admin: AdminRecord }>('/api/admin/me');
+            if (active) navigate('/admin', { replace: true });
+            return;
+          } catch {
+            clearTokens();
+            if (active) setErrorMessage('Your session has expired. Please sign in again.');
+          }
+        } else if (hadCode) {
+          if (active) setErrorMessage('Sign-in could not be completed. Please try again.');
         }
-        const cfg = await apiFetch<{ googleConfigured: boolean; redirectUri: string }>(
-          '/api/admin/auth/config',
-        );
-        if (active) {
-          setGoogleConfigured(cfg.googleConfigured);
-          setRedirectUri(cfg.redirectUri);
-        }
+        const err = searchParams.get('error');
+        if (err && active) setErrorMessage(`Sign-in failed (${err}).`);
       } catch {
         // Ignore transient glitch
       } finally {
@@ -86,9 +53,8 @@ export function AdminLoginPage() {
       }
     };
     void init();
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   if (checking) {
@@ -96,9 +62,7 @@ export function AdminLoginPage() {
       <main className="grid min-h-screen place-items-center bg-background p-6">
         <Card className="w-full max-w-md rounded-[24px] sf-card-shadow">
           <CardHeader>
-            <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-              Delivery Manager
-            </span>
+            <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Delivery Manager</span>
             <CardDescription>Verifying studio session…</CardDescription>
           </CardHeader>
         </Card>
@@ -108,97 +72,39 @@ export function AdminLoginPage() {
 
   return (
     <main className="relative grid min-h-screen place-items-center bg-background p-6">
-      <div className="absolute right-6 top-6">
-        <ThemeToggle />
-      </div>
-
+      <div className="absolute right-6 top-6"><ThemeToggle /></div>
       <Card className="sf-fade-up w-full max-w-md rounded-[24px] sf-float-shadow">
         <CardHeader className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex size-6 items-center justify-center rounded-[6px] sf-graphite-surface font-mono text-[10px] font-semibold">
-              DM
-            </span>
-            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-              Delivery Manager · Studio
-            </span>
-          </div>
-          <CardTitle className="text-3xl font-semibold tracking-[-0.02em]">
-            Studio Sign In
-          </CardTitle>
+          <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Delivery Manager · Studio</span>
+          <CardTitle className="text-3xl font-semibold tracking-[-0.02em]">Studio Sign In</CardTitle>
           <CardDescription>
-            Sign in with your authorized Google account to manage client proofing galleries, retouching rounds, and final deliveries.
+            Sign in with your authorized Google account (via Amazon Cognito) to manage client proofing galleries, retouching rounds, and final deliveries.
           </CardDescription>
         </CardHeader>
-
         <CardContent className="space-y-4">
           {errorMessage ? (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
+            <Alert variant="destructive"><AlertDescription>{errorMessage}</AlertDescription></Alert>
           ) : null}
-
-          {!googleConfigured ? (
+          {!cfg ? (
             <div className="space-y-3 rounded-[14px] border bg-secondary/60 p-4 text-xs">
-              <p className="font-semibold text-foreground">
-                Google SSO Setup Required
-              </p>
+              <p className="font-semibold text-foreground">Cognito is not configured yet</p>
               <p className="leading-relaxed text-muted-foreground">
-                Create an OAuth 2.0 Web Client in Google Cloud Console and add these secrets to{' '}
-                <code className="font-mono">.dev.vars</code> / Cloudflare Pages:
+                Deploy the AWS stack first ({'npm run deploy'}), which writes{' '}
+                <code className="font-mono">VITE_COGNITO_DOMAIN</code> and{' '}
+                <code className="font-mono">VITE_COGNITO_CLIENT_ID</code>, then rebuild the frontend.
+                Google federation also needs <code className="font-mono">GOOGLE_CLIENT_ID/SECRET</code> at deploy time.
               </p>
-              <pre className="overflow-x-auto rounded-[8px] border bg-card p-2.5 font-mono text-[11px]">
-                {`GOOGLE_CLIENT_ID=...\nGOOGLE_CLIENT_SECRET=...\nADMIN_ALLOWED_EMAILS=you@gmail.com`}
-              </pre>
-              {redirectUri ? (
-                <div className="space-y-1">
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    Authorized Redirect URI:
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <code className="flex-1 truncate rounded-[6px] border bg-card px-2 py-1 font-mono text-[11px]">
-                      {redirectUri}
-                    </code>
-                    <Button
-                      size="icon-sm"
-                      variant="outline"
-                      type="button"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(redirectUri);
-                        toast.success('Copied redirect URI');
-                      }}
-                    >
-                      <Copy className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
             </div>
           ) : null}
-
-          {googleConfigured ? (
-            <Button asChild className="h-11 w-full rounded-full">
-              <a href="/api/admin/auth/google">
-                <GoogleMark />
-                <span>Continue with Google</span>
-              </a>
-            </Button>
-          ) : (
-            <Button type="button" className="h-11 w-full rounded-full" disabled>
-              <GoogleMark />
-              <span>Continue with Google</span>
-            </Button>
-          )}
+          <Button className="h-11 w-full rounded-full" disabled={!cfg} onClick={() => void redirectToHostedUi()}>
+            <GoogleMark />
+            <span>Continue with Google</span>
+          </Button>
         </CardContent>
-
         <CardFooter className="flex-col items-start gap-2 border-t pt-4">
           <p className="text-xs text-muted-foreground">
-            Secured with Google OAuth 2.0 + PKCE and signed HttpOnly JWT cookies.
+            Secured by Amazon Cognito Hosted UI (OAuth 2.0 Authorization Code + PKCE) with Google federation.
           </p>
-          {redirectUri ? (
-            <p className="font-mono text-[11px] text-muted-foreground/80 break-all">
-              OAuth Callback: {redirectUri}
-            </p>
-          ) : null}
         </CardFooter>
       </Card>
     </main>

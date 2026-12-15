@@ -1,5 +1,6 @@
 import type { PresignUploadResponse } from '@shared/types';
 import { logger } from './logger';
+import { getAccessToken } from './cognito';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -18,6 +19,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   const headers = new Headers(init?.headers);
   if (init?.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
+  }
+  // Admin routes are protected by the API Gateway Cognito JWT authorizer.
+  if (path.startsWith('/api/admin')) {
+    const token = getAccessToken();
+    if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
   }
 
   let res: Response;
