@@ -75,6 +75,8 @@ export interface HydrateOptions {
   includeAdminKeys?: boolean;
   limit?: number;
   offset?: number;
+  /** Restrict the page to selected photos only (counted/paginated before hydration). */
+  selectedOnly?: boolean;
 }
 
 export async function hydratePhoto(photo: PhotoItem, opts: HydrateOptions = {}): Promise<PhotoDTO> {
@@ -137,7 +139,10 @@ export async function hydratePhoto(photo: PhotoItem, opts: HydrateOptions = {}):
 
 export interface PaginatedPhotosResult {
   photos: PhotoDTO[];
+  /** Photos matching the current filter (all photos, or selected-only when selectedOnly). */
   totalPhotos: number;
+  /** All photos in the gallery regardless of filter. */
+  totalAllPhotos: number;
   selectedCount: number;
   hasMore: boolean;
 }
@@ -149,16 +154,23 @@ export async function hydrateGalleryPhotosPage(
   const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
   const offset = Math.max(options.offset ?? 0, 0);
   const all = await listPhotos(galleryId);
-  const totalPhotos = all.length;
   const selectedCount = all.filter((p) => p.isSelected).length;
+  const visible = options.selectedOnly ? all.filter((p) => p.isSelected) : all;
+  const totalPhotos = visible.length;
 
   if (totalPhotos === 0 || offset >= totalPhotos)
-    return { photos: [], totalPhotos, selectedCount, hasMore: false };
+    return { photos: [], totalPhotos, totalAllPhotos: all.length, selectedCount, hasMore: false };
 
-  const page = all.slice(offset, offset + limit);
+  const page = visible.slice(offset, offset + limit);
   const photos = await Promise.all(page.map((p) => hydratePhoto(p, options)));
 
-  return { photos, totalPhotos, selectedCount, hasMore: offset + photos.length < totalPhotos };
+  return {
+    photos,
+    totalPhotos,
+    totalAllPhotos: all.length,
+    selectedCount,
+    hasMore: offset + photos.length < totalPhotos,
+  };
 }
 
 export async function hydrateGalleryPhotos(

@@ -310,10 +310,14 @@ const META: Record<string, RouteMeta> = {
   },
   'get-client-gallery': {
     summary: 'Client gallery view (photos page + PIN state)',
+    description:
+      'selectedOnly=true restricts the page to selected photos (used when the selection cap is reached). ' +
+      'After proofing ends (SELECTION_SUBMITTED onwards) selected-only is the server default unless explicitly set to false.',
     tags: ['Client Portal'],
     queryParams: [
       { name: 'limit', schema: int({ default: 50 }) },
       { name: 'offset', schema: int({ default: 0 }) },
+      { name: 'selectedOnly', schema: str({ enum: ['true', 'false'] }) },
     ],
     success: { '200': ['OK', ref('ClientGalleryResponse')] },
   },

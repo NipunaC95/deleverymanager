@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   Archive,
@@ -88,30 +88,41 @@ export function ClientGalleryPage() {
   const [hasMorePhotos, setHasMorePhotos] = useState(false);
   const [loadingMorePhotos, setLoadingMorePhotos] = useState(false);
 
-  const loadGalleryData = useCallback(async () => {
-    if (!slug) return;
-    const galleryRes = await apiFetch<
-      ClientGalleryResponse & { totalPhotos?: number; hasMore?: boolean }
-    >(`/api/g/${slug}?limit=50&offset=0`);
-    setData(galleryRes);
-    setTotalPhotos(galleryRes.totalPhotos ?? galleryRes.photos.length);
-    setHasMorePhotos(Boolean(galleryRes.hasMore));
+  const [serverSelectedTotal, setServerSelectedTotal] = useState<number | null>(null);
+  const autoSelectedOnlyRef = useRef(false);
 
-    if (galleryRes.gallery.status === 'DELIVERED' && galleryRes.pinVerified) {
-      const dlRes = await apiFetch<{ assets: FinalDownloadAsset[] }>(
-        `/api/g/${slug}/downloads`,
-      );
-      setDownloads(dlRes.assets);
-    }
-  }, [slug]);
+  const loadGalleryData = useCallback(
+    async (selectedOnly = false) => {
+      if (!slug) return;
+      const galleryRes = await apiFetch<
+        ClientGalleryResponse & { totalPhotos?: number; hasMore?: boolean; selectedOnly?: boolean }
+      >(`/api/g/${slug}?limit=50&offset=0${selectedOnly ? '&selectedOnly=true' : ''}`);
+      setData(galleryRes);
+      setServerSelectedTotal(galleryRes.gallery.selectedCount ?? null);
+      if (galleryRes.selectedOnly !== undefined) setFilterSelected(galleryRes.selectedOnly);
+      setTotalPhotos(galleryRes.totalPhotos ?? galleryRes.photos.length);
+      setHasMorePhotos(Boolean(galleryRes.hasMore));
+
+      if (galleryRes.gallery.status === 'DELIVERED' && galleryRes.pinVerified) {
+        const dlRes = await apiFetch<{ assets: FinalDownloadAsset[] }>(
+          `/api/g/${slug}/downloads`,
+        );
+        setDownloads(dlRes.assets);
+      }
+    },
+    [slug],
+  );
 
   const loadMorePhotos = useCallback(async () => {
     if (!slug || !data || loadingMorePhotos || !hasMorePhotos) return;
     setLoadingMorePhotos(true);
     try {
       const nextRes = await apiFetch<
-        ClientGalleryResponse & { totalPhotos?: number; hasMore?: boolean }
-      >(`/api/g/${slug}?limit=50&offset=${data.photos.length}`);
+        ClientGalleryResponse & { totalPhotos?: number; hasMore?: boolean; selectedOnly?: boolean }
+      >(
+        `/api/g/${slug}?limit=50&offset=${data.photos.length}${filterSelected ? '&selectedOnly=true' : ''}`,
+      );
+      setServerSelectedTotal(nextRes.gallery.selectedCount ?? null);
       setData((prev) =>
         prev
           ? {
@@ -127,7 +138,7 @@ export function ClientGalleryPage() {
     } finally {
       setLoadingMorePhotos(false);
     }
-  }, [slug, data, loadingMorePhotos, hasMorePhotos]);
+  }, [slug, data, loadingMorePhotos, hasMorePhotos, filterSelected]);
 
   const bootstrap = useCallback(async () => {
     if (!slug) return;
@@ -180,6 +191,39 @@ export function ClientGalleryPage() {
     [photos],
   );
 
+  // Server-reported total selections (accurate even when only a page is loaded);
+  // kept in sync on toggle via setServerSelectedTotal in handleToggleSelect.
+  const effectiveSelectedCount = serverSelectedTotal ?? selectedCount;
+  const reachedCap =
+    gallery?.status === 'PROOFING' &&
+    gallery.maxSelections > 0 &&
+    effectiveSelectedCount >= gallery.maxSelections;
+
+  // At the selection cap, automatically switch to server-fetched selected-only
+  // mode; dropping below the cap leaves it again (unless manually overridden).
+  useEffect(() => {
+    if (!gallery || gallery.status !== 'PROOFING' || lightboxIndex !== null) return;
+
+    if (reachedCap && !filterSelected) {
+      autoSelectedOnlyRef.current = true;
+      setFilterSelected(true);
+      toast.success(
+        `You've selected all ${gallery.maxSelections} photos — showing only your selections.`,
+      );
+      void loadGalleryData(true);
+    } else if (!reachedCap && autoSelectedOnlyRef.current && filterSelected) {
+      autoSelectedOnlyRef.current = false;
+      setFilterSelected(false);
+      void loadGalleryData(false);
+    }
+  }, [reachedCap, filterSelected, gallery, lightboxIndex, loadGalleryData]);
+
+  const handleSetSelectedOnly = (next: boolean) => {
+    autoSelectedOnlyRef.current = false;
+    setFilterSelected(next);
+    void loadGalleryData(next);
+  };
+
   const visibleProofs = useMemo(
     () => (filterSelected ? photos.filter((p) => p.isSelected) : photos),
     [photos, filterSelected],
@@ -193,7 +237,7 @@ export function ClientGalleryPage() {
   const handleToggleSelect = async (photo: PhotoDTO) => {
     if (!slug || !gallery || gallery.status !== 'PROOFING') return;
     const nextSelected = !photo.isSelected;
-    if (nextSelected && selectedCount >= gallery.maxSelections) {
+    if (nextSelected && effectiveSelectedCount >= gallery.maxSelections) {
       toast.error(
         `Selection cap reached (${gallery.maxSelections} maximum). Deselect another photo first.`,
       );
@@ -216,6 +260,9 @@ export function ClientGalleryPage() {
         method: 'PATCH',
         body: JSON.stringify({ isSelected: nextSelected }),
       });
+      setServerSelectedTotal((prev) =>
+        prev === null ? prev : prev + (nextSelected ? 1 : -1),
+      );
     } catch (err) {
       setData((prev) =>
         prev
@@ -657,7 +704,7 @@ export function ClientGalleryPage() {
 
             {isProofingPhase ? (
               <Badge variant="outline" className="font-mono text-xs">
-                {selectedCount} / {gallery.maxSelections} selected
+                {effectiveSelectedCount} / {gallery.maxSelections} selected
               </Badge>
             ) : null}
 
@@ -673,7 +720,7 @@ export function ClientGalleryPage() {
             {gallery.status === 'PROOFING' ? (
               <Button
                 size="sm"
-                disabled={selectedCount === 0}
+                disabled={effectiveSelectedCount === 0}
                 onClick={() => setSubmitModalOpen(true)}
               >
                 <Send className="size-3.5" /> Submit Final Selection
@@ -761,7 +808,7 @@ export function ClientGalleryPage() {
             <CardHeader>
               <CardTitle className="text-base">Selection Received & Locked</CardTitle>
               <CardDescription>
-                You selected {selectedCount} photograph{selectedCount === 1 ? '' : 's'}. The studio is now retouching your selections.
+                You selected {effectiveSelectedCount} photograph{effectiveSelectedCount === 1 ? '' : 's'}. The studio is now retouching your selections.
               </CardDescription>
             </CardHeader>
           </Card>
@@ -800,21 +847,29 @@ export function ClientGalleryPage() {
         {/* PHASE 1: STAMPED PHOTO SELECTION */}
         {isProofingPhase && gallery.status !== 'DRAFT' ? (
           <>
+            {reachedCap && filterSelected ? (
+              <Alert>
+                <AlertDescription>
+                  You've selected all {gallery.maxSelections} photos — showing only your
+                  selections. Deselect one (or switch to All Proofs) to change your pick.
+                </AlertDescription>
+              </Alert>
+            ) : null}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Button
                   size="sm"
                   variant={!filterSelected ? 'default' : 'outline'}
-                  onClick={() => setFilterSelected(false)}
+                  onClick={() => handleSetSelectedOnly(false)}
                 >
-                  All Proofs ({photos.length})
+                  All Proofs ({gallery.photoCount ?? photos.length})
                 </Button>
                 <Button
                   size="sm"
                   variant={filterSelected ? 'default' : 'outline'}
-                  onClick={() => setFilterSelected(true)}
+                  onClick={() => handleSetSelectedOnly(true)}
                 >
-                  Selected ({selectedCount})
+                  Selected ({effectiveSelectedCount})
                 </Button>
               </div>
               {gallery.selectionDeadline ? (
@@ -852,7 +907,7 @@ export function ClientGalleryPage() {
                           'absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full border-2 border-white/90 text-white transition-transform duration-200 hover:scale-110 disabled:cursor-not-allowed disabled:opacity-40',
                           photo.isSelected ? 'sf-pop-in bg-foreground' : 'bg-zinc-950/60',
                         )}
-                        disabled={!photo.isSelected && selectedCount >= gallery.maxSelections}
+                        disabled={!photo.isSelected && effectiveSelectedCount >= gallery.maxSelections}
                         onClick={(e) => {
                           e.stopPropagation();
                           void handleToggleSelect(photo);
@@ -1114,7 +1169,7 @@ export function ClientGalleryPage() {
               Submit Final Selection
             </DialogTitle>
             <DialogDescription>
-              You have selected <strong>{selectedCount}</strong> of{' '}
+              You have selected <strong>{effectiveSelectedCount}</strong> of{' '}
               <strong>{gallery.maxSelections}</strong> allowed photographs. Once submitted, your selection will lock and the studio will begin retouching.
             </DialogDescription>
           </DialogHeader>
@@ -1137,7 +1192,7 @@ export function ClientGalleryPage() {
           onClose={() => setLightboxIndex(null)}
           onChangeIndex={setLightboxIndex}
           canSelect={canModifySelection}
-          selectedCount={selectedCount}
+          selectedCount={effectiveSelectedCount}
           maxSelections={gallery.maxSelections}
           onToggleSelect={handleToggleSelect}
           onSaveSelectionNote={handleSaveNote}

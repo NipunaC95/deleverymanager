@@ -3036,6 +3036,7 @@
       "get": {
         "operationId": "get-client-gallery",
         "summary": "Client gallery view (photos page + PIN state)",
+        "description": "selectedOnly=true restricts the page to selected photos (used when the selection cap is reached). After proofing ends (SELECTION_SUBMITTED onwards) selected-only is the server default unless explicitly set to false.",
         "tags": [
           "Client Portal"
         ],
@@ -3064,6 +3065,18 @@
             "schema": {
               "type": "integer",
               "default": 0
+            }
+          },
+          {
+            "name": "selectedOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
             }
           }
         ],
