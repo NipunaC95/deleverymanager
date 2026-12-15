@@ -221,6 +221,12 @@ npm run dev                       # Vite on :5173, proxies /api -> :8788
   Without Google credentials, `floci:setup` still creates a managed-login
   test user (`admin@example.com` / `Test1234!`, `admin` group) usable via
   Floci's login form at `http://localhost:4566/cognito-idp/login`.
+- **API docs (Swagger):** `docs/openapi.yaml` / `docs/openapi.json` cover all
+  39 operations from the route registry (regenerate with
+  `npm run openapi:generate` after changing routes). With the dev shim
+  running, interactive Swagger UI is at http://127.0.0.1:8788/api/docs
+  (spec at `/api/openapi.json`); admin routes there use the shim's injected
+  dev-admin claim, client routes need a real gallery unlock first.
 - Handy: `aws --endpoint-url http://localhost:4566 dynamodb list-tables`,
   `aws --endpoint-url http://localhost:4566 s3 ls s3://delivery-manager-assets-dev/`,
   Floci web console on http://localhost:4566.
@@ -242,6 +248,7 @@ npm run dev                       # Vite on :5173, proxies /api -> :8788
 | `npm run floci:setup` | Provision table+bucket in Floci |
 | `npm run db:migrate:d1` | One-off D1 → DynamoDB data migration |
 | `npm run build:layer` | Rebuild the shared Lambda Layer from `lambda/shared/**` (auto-run by synth/deploy scripts) |
+| `npm run openapi:generate` | Regenerate `docs/openapi.{json,yaml}` from `infra/lib/routes.ts` + `scripts/openapi-spec.ts` |
 
 ---
 

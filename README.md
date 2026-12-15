@@ -95,3 +95,4 @@ Notes: local AWS is **Floci** (https://floci.io) at `http://localhost:4566` — 
 | `npm run dev:api` | Local Lambda-handler shim (backed by Floci) |
 | `npm run dev:floci` | Floci + provisioning + dev shim in one command |
 | `npm run floci:up` / `floci:down` / `floci:setup` | Manage Floci + provision local table/bucket |
+| `npm run openapi:generate` | Regenerate Swagger/OpenAPI spec (`docs/openapi.yaml`); UI at `/api/docs` on the dev shim |

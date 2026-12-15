@@ -20,7 +20,9 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["frontend/src/*"],
-      "@shared/*": ["shared/*"]
+      "@shared/*": ["shared/*"],
+      "delivery-manager-shared/*": ["lambda/shared/*"],
+      "delivery-manager-shared": ["lambda/shared"]
     }
   },
   "include": ["frontend/src", "shared", "frontend/vite.config.ts"]
