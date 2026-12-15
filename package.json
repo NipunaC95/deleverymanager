@@ -10,16 +10,17 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.lambda.json --noEmit && tsc -p infra/tsconfig.json --noEmit",
     "preview": "vite preview --config frontend/vite.config.ts",
     "deploy": "tsx scripts/deploy.ts",
-    "deploy:infra": "cd infra && npx cdk deploy --require-approval never --outputs-file ../infra-outputs.json",
-    "infra:synth": "cd infra && npx cdk synth",
-    "infra:diff": "cd infra && npx cdk diff",
+    "deploy:infra": "tsx scripts/build-layer.ts && cd infra && npx cdk deploy --require-approval never --outputs-file ../infra-outputs.json",
+    "infra:synth": "tsx scripts/build-layer.ts && cd infra && npx cdk synth",
+    "infra:diff": "tsx scripts/build-layer.ts && cd infra && npx cdk diff",
     "infra:bootstrap": "cd infra && npx cdk bootstrap",
     "db:local": "docker run --rm -p 8000:8000 amazon/dynamodb-local -jar DynamoDBLocal.jar -inMemory",
     "db:migrate:d1": "tsx scripts/migrate-d1-to-dynamodb.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"lambda/**/*.{ts,mts}\"",
-    "format:check": "prettier --check \"lambda/**/*.{ts,mts}\""
+    "format:check": "prettier --check \"lambda/**/*.{ts,mts}\"",
+    "build:layer": "tsx scripts/build-layer.ts"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1190.0",

@@ -1,13 +1,13 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
 import {
   getGallery,
   getPhotoById,
   listDownloadLogs,
   listNotificationsByGallery,
-} from '../shared/db/repository';
-import { hydrateGalleryPhotosPage, toGalleryDTO } from '../shared/galleryMapper';
-import { getLiveStorageUsage } from '../shared/storage';
+} from 'delivery-manager-shared/db/repository';
+import { hydrateGalleryPhotosPage, toGalleryDTO } from 'delivery-manager-shared/galleryMapper';
+import { getLiveStorageUsage } from 'delivery-manager-shared/storage';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');

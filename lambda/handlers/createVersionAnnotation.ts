@@ -1,12 +1,12 @@
-import { createHandler, json, fail } from '../shared/http';
-import { sessionGallery } from '../shared/clientPortal';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { sessionGallery } from 'delivery-manager-shared/clientPortal';
 import {
   getVersionById,
   createAnnotation,
   updatePhoto,
   refreshGalleryCounters,
-} from '../shared/db/repository';
-import { sanitizeStrokes } from '../shared/annotations';
+} from 'delivery-manager-shared/db/repository';
+import { sanitizeStrokes } from 'delivery-manager-shared/annotations';
 import type { AnnotationPoint } from '@shared/types';
 
 export const handler = createHandler(async (req) => {

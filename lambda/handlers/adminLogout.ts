@@ -1,4 +1,4 @@
-import { createHandler, json } from '../shared/http';
+import { createHandler, json } from 'delivery-manager-shared/http';
 
 export const handler = createHandler(async (req) => {
   req.logger.info('auth.logout');

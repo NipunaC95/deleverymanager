@@ -1,7 +1,7 @@
-import { createHandler, json, fail } from '../shared/http';
-import { getPhotoById } from '../shared/db/repository';
-import { sessionGallery, isExpired } from '../shared/clientPortal';
-import { hydrateGalleryPhotosPage, toGalleryDTO } from '../shared/galleryMapper';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { getPhotoById } from 'delivery-manager-shared/db/repository';
+import { sessionGallery, isExpired } from 'delivery-manager-shared/clientPortal';
+import { hydrateGalleryPhotosPage, toGalleryDTO } from 'delivery-manager-shared/galleryMapper';
 
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');

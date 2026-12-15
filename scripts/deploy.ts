@@ -72,6 +72,8 @@ async function main() {
   let outputs: Record<string, string> = existsSync(join(root, 'infra-outputs.json')) ? readOutputs() : {};
 
   if (!frontendOnly) {
+    // Shared Lambda Layer must be built before CDK synth/deploy.
+    run('npx tsx scripts/build-layer.ts');
     const ctxFlags = [
       `--context stage=${stage}`,
       ...(process.env.GOOGLE_CLIENT_ID ? [`--context googleClientId=${process.env.GOOGLE_CLIENT_ID}`] : []),

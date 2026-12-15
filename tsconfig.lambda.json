@@ -15,7 +15,11 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": false,
     "baseUrl": ".",
-    "paths": { "@shared/*": ["shared/*"] }
+    "paths": {
+      "@shared/*": ["shared/*"],
+      "delivery-manager-shared/*": ["lambda/shared/*"],
+      "delivery-manager-shared": ["lambda/shared"]
+    }
   },
   "include": ["lambda/**/*.ts", "shared/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["infra"]

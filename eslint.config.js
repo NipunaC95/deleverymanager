@@ -22,6 +22,7 @@ export default tseslint.config(
       '**/coverage/**',
       'frontend/dist/**',
       'infra/cdk.out/**',
+      'lambda-layer/**',
     ],
   },
   js.configs.recommended,

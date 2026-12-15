@@ -1,12 +1,12 @@
-import { createHandler, json, fail } from '../shared/http';
-import { sessionGallery, isExpired } from '../shared/clientPortal';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { sessionGallery, isExpired } from 'delivery-manager-shared/clientPortal';
 import {
   getPhotoInGallery,
   createAnnotation,
   refreshGalleryCounters,
-} from '../shared/db/repository';
+} from 'delivery-manager-shared/db/repository';
 import type { AnnotationPoint } from '@shared/types';
-import { sanitizeStrokes } from '../shared/annotations';
+import { sanitizeStrokes } from 'delivery-manager-shared/annotations';
 
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');

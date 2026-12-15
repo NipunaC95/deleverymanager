@@ -1,6 +1,6 @@
-import { createHandler, json, fail } from '../shared/http';
-import { sessionGallery } from '../shared/clientPortal';
-import { issueClientCookie } from '../shared/auth';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { sessionGallery } from 'delivery-manager-shared/clientPortal';
+import { issueClientCookie } from 'delivery-manager-shared/auth';
 
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');

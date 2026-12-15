@@ -1,8 +1,12 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
-import { getGallery } from '../shared/db/repository';
-import { dispatchNotificationWebhook, sendResendEmail, runBackground } from '../shared/notify';
-import { env } from '../shared/env';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
+import { getGallery } from 'delivery-manager-shared/db/repository';
+import {
+  dispatchNotificationWebhook,
+  sendResendEmail,
+  runBackground,
+} from 'delivery-manager-shared/notify';
+import { env } from 'delivery-manager-shared/env';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');

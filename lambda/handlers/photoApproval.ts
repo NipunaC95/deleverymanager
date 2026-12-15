@@ -1,6 +1,6 @@
-import { createHandler, json, fail } from '../shared/http';
-import { sessionGallery } from '../shared/clientPortal';
-import { updatePhoto, refreshGalleryCounters } from '../shared/db/repository';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { sessionGallery } from 'delivery-manager-shared/clientPortal';
+import { updatePhoto, refreshGalleryCounters } from 'delivery-manager-shared/db/repository';
 import type { PhotoApprovalStatus } from '@shared/types';
 
 export const handler = createHandler(async (req) => {

@@ -1,7 +1,7 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
-import { getGallery } from '../shared/db/repository';
-import { buildS3Key, presignPut, isStorageConfigured } from '../shared/storage';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
+import { getGallery } from 'delivery-manager-shared/db/repository';
+import { buildS3Key, presignPut, isStorageConfigured } from 'delivery-manager-shared/storage';
 import type { PresignUploadRequest } from '@shared/types';
 
 export const handler = createHandler(async (req) => {

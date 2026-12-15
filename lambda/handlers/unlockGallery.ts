@@ -1,8 +1,8 @@
-import { createHandler, json, fail } from '../shared/http';
-import { verifyPassword } from '../shared/crypto';
-import { issueClientCookie } from '../shared/auth';
-import { getGalleryBySlug } from '../shared/db/repository';
-import { isExpired } from '../shared/clientPortal';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { verifyPassword } from 'delivery-manager-shared/crypto';
+import { issueClientCookie } from 'delivery-manager-shared/auth';
+import { getGalleryBySlug } from 'delivery-manager-shared/db/repository';
+import { isExpired } from 'delivery-manager-shared/clientPortal';
 
 export const handler = createHandler(async (req) => {
   const slug = req.param('slug');

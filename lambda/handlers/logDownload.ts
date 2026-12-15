@@ -1,6 +1,6 @@
-import { createHandler, json, fail } from '../shared/http';
-import { sessionGallery } from '../shared/clientPortal';
-import { createDownloadLog } from '../shared/db/repository';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { sessionGallery } from 'delivery-manager-shared/clientPortal';
+import { createDownloadLog } from 'delivery-manager-shared/db/repository';
 import type { DownloadVariant } from '@shared/types';
 
 const VALID: DownloadVariant[] = ['hires', 'web', 'zip-hires', 'zip-web'];

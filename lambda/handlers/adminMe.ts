@@ -1,5 +1,5 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
 
 export const handler = createHandler(async (req) => {
   const admin = requireAdmin(req);

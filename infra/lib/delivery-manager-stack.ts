@@ -129,6 +129,19 @@ export class DeliveryManagerStack extends cdk.Stack {
     };
 
     const handlersDir = path.join(__dirname, '../../lambda/handlers');
+
+    // Shared code (logger, db repository, storage, auth, …) ships ONCE as a
+    // Lambda Layer instead of being bundled into every function. Handlers
+    // import it as `delivery-manager-shared/*`; the package is built from
+    // lambda/shared/** by scripts/build-layer.ts (invoked by deploy scripts).
+    const sharedLayer = new lambda.LayerVersion(this, 'SharedLayer', {
+      layerVersionName: `delivery-manager-shared-${stage}`,
+      description: 'Shared Lambda utilities: logger, http adapter, auth, crypto, DynamoDB repository, S3 storage, notify, retention',
+      code: lambda.Code.fromAsset(path.join(__dirname, '../../lambda-layer')),
+      compatibleRuntimes: [lambda.Runtime.NODEJS_22_X],
+      removalPolicy: isProd ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
+    });
+
     const functions = ROUTES.map((route) => {
       const fn = new NodejsFunction(this, `Route-${route.id}`, {
         functionName: `delivery-manager-${route.id}-${stage}`,
@@ -138,7 +151,12 @@ export class DeliveryManagerStack extends cdk.Stack {
         memorySize: route.memorySize ?? 512,
         timeout: cdk.Duration.seconds(route.timeoutSeconds ?? 15),
         environment: lambdaEnv,
-        bundling: { externalModules: ['@aws-sdk/*'], minify: false, sourceMap: true },
+        layers: [sharedLayer],
+        bundling: {
+          externalModules: ['@aws-sdk/*', 'delivery-manager-shared', 'delivery-manager-shared/*'],
+          minify: false,
+          sourceMap: true,
+        },
         tracing: lambda.Tracing.ACTIVE,
         logRetention: isProd ? logs.RetentionDays.SIX_MONTHS : logs.RetentionDays.ONE_WEEK,
       });
@@ -223,6 +241,7 @@ export class DeliveryManagerStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });
     new cdk.CfnOutput(this, 'UserPoolClientId', { value: userPoolClient.userPoolClientId });
     new cdk.CfnOutput(this, 'CognitoDomain', { value: `${userPoolDomain.domainName}.auth.${this.region}.amazoncognito.com` });
+    new cdk.CfnOutput(this, 'SharedLayerArn', { value: sharedLayer.layerVersionArn });
   }
 }
 

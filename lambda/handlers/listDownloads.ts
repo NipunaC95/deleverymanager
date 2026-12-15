@@ -1,7 +1,7 @@
-import { createHandler, json, fail } from '../shared/http';
-import { sessionGallery } from '../shared/clientPortal';
-import { listPhotos, listVersions } from '../shared/db/repository';
-import { presignGet } from '../shared/storage';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { sessionGallery } from 'delivery-manager-shared/clientPortal';
+import { listPhotos, listVersions } from 'delivery-manager-shared/db/repository';
+import { presignGet } from 'delivery-manager-shared/storage';
 import type { FinalDownloadAsset } from '@shared/types';
 
 export const handler = createHandler(async (req) => {

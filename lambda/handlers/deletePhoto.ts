@@ -1,14 +1,14 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
 import {
   getPhotoInGallery,
   cascadeDeletePhoto,
   refreshGalleryCounters,
   updateGallery,
   getGallery,
-} from '../shared/db/repository';
-import { deleteStorageObjects } from '../shared/storage';
-import { runBackground } from '../shared/notify';
+} from 'delivery-manager-shared/db/repository';
+import { deleteStorageObjects } from 'delivery-manager-shared/storage';
+import { runBackground } from 'delivery-manager-shared/notify';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');

@@ -1,6 +1,6 @@
-import { createHandler, json, fail, respond } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
-import { getGallery, listPhotos } from '../shared/db/repository';
+import { createHandler, json, fail, respond } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
+import { getGallery, listPhotos } from 'delivery-manager-shared/db/repository';
 
 function escapeCsvCell(v: string): string {
   return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;

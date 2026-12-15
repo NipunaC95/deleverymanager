@@ -1,8 +1,8 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
-import { hashPassword } from '../shared/crypto';
-import { createGallery, getGalleryBySlug, getGallery } from '../shared/db/repository';
-import { toGalleryDTO } from '../shared/galleryMapper';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
+import { hashPassword } from 'delivery-manager-shared/crypto';
+import { createGallery, getGalleryBySlug, getGallery } from 'delivery-manager-shared/db/repository';
+import { toGalleryDTO } from 'delivery-manager-shared/galleryMapper';
 import {
   DEFAULT_BRANDING_CONFIG,
   DEFAULT_WATERMARK_CONFIG,

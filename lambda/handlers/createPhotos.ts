@@ -1,5 +1,5 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
 import {
   getGallery,
   listPhotos,
@@ -7,7 +7,7 @@ import {
   addStorageBytes,
   updateGallery,
   refreshGalleryCounters,
-} from '../shared/db/repository';
+} from 'delivery-manager-shared/db/repository';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');

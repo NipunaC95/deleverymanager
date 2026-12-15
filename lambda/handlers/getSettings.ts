@@ -1,9 +1,12 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
-import { listGalleries } from '../shared/db/repository';
-import { getLiveStorageUsage, isStorageConfigured } from '../shared/storage';
-import { computeGalleryRetention, getOrCreateStudioSettings } from '../shared/retention';
-import { env } from '../shared/env';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
+import { listGalleries } from 'delivery-manager-shared/db/repository';
+import { getLiveStorageUsage, isStorageConfigured } from 'delivery-manager-shared/storage';
+import {
+  computeGalleryRetention,
+  getOrCreateStudioSettings,
+} from 'delivery-manager-shared/retention';
+import { env } from 'delivery-manager-shared/env';
 import type { GalleryStatus, RetentionGalleryItem } from '@shared/types';
 
 export const handler = createHandler(async (req) => {

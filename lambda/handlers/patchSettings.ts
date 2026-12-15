@@ -1,7 +1,7 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
-import { updateSettings } from '../shared/db/repository';
-import { getOrCreateStudioSettings } from '../shared/retention';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
+import { updateSettings } from 'delivery-manager-shared/db/repository';
+import { getOrCreateStudioSettings } from 'delivery-manager-shared/retention';
 import type { AutoDeleteMode } from '@shared/types';
 
 export const handler = createHandler(async (req) => {

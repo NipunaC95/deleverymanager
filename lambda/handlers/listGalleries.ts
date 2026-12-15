@@ -1,10 +1,14 @@
-import { createHandler, json, fail } from '../shared/http';
-import { requireAdmin } from '../shared/auth';
-import { listGalleries, refreshGalleryCounters, getPhotoById } from '../shared/db/repository';
-import { toGalleryDTO } from '../shared/galleryMapper';
-import { getLiveStorageUsage } from '../shared/storage';
-import { executeRetentionCleanup } from '../shared/retention';
-import { runBackground } from '../shared/notify';
+import { createHandler, json, fail } from 'delivery-manager-shared/http';
+import { requireAdmin } from 'delivery-manager-shared/auth';
+import {
+  listGalleries,
+  refreshGalleryCounters,
+  getPhotoById,
+} from 'delivery-manager-shared/db/repository';
+import { toGalleryDTO } from 'delivery-manager-shared/galleryMapper';
+import { getLiveStorageUsage } from 'delivery-manager-shared/storage';
+import { executeRetentionCleanup } from 'delivery-manager-shared/retention';
+import { runBackground } from 'delivery-manager-shared/notify';
 
 export const handler = createHandler(async (req) => {
   if (!requireAdmin(req)) return fail(401, 'Authentication required');
