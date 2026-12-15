@@ -194,9 +194,13 @@ export class DeliveryManagerStack extends cdk.Stack {
     if (api.defaultStage) {
       const cfnStage = api.defaultStage.node.defaultChild as apigwv2.CfnStage;
 
-      cfnStage.routeSettings = [
-        { routeKey: '$default', throttlingBurstLimit: 1000, throttlingRateLimit: 200 },
-      ];
+      // routeSettings is an untyped (`any`) CFN property here: the setter wraps
+      // a single value into a one-element list, so pass one PascalCase object.
+      cfnStage.routeSettings = {
+        RouteKey: '$default',
+        ThrottlingBurstLimit: 1000,
+        ThrottlingRateLimit: 200,
+      };
     }
 
     const jwtAuthorizer = new HttpJwtAuthorizer(`CognitoAuthorizer-${stage}`, `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, {
@@ -270,8 +274,15 @@ export class DeliveryManagerStack extends cdk.Stack {
         usingMetrics: {},
         period: cdk.Duration.minutes(5),
       });
-    const addAlarm = (id: string, props: cloudwatch.AlarmProps) => {
-      const alarm = new cloudwatch.Alarm(this, id, { treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, evaluationPeriods: 1, ...props });
+    const addAlarm = (
+      id: string,
+      props: Omit<cloudwatch.AlarmProps, 'evaluationPeriods'> & { evaluationPeriods?: number },
+    ) => {
+      const alarm = new cloudwatch.Alarm(this, id, {
+        ...props,
+        evaluationPeriods: props.evaluationPeriods ?? 1,
+        treatMissingData: props.treatMissingData ?? cloudwatch.TreatMissingData.NOT_BREACHING,
+      });
       alarm.addAlarmAction(snsAction);
       return alarm;
     };

@@ -305,6 +305,21 @@ client links keep working. The old `admins` table is dropped — admins re-login
   downloads → download log → settings cleanup → selection export. All passed.
 - Frontend dev server smoke test on `:5173` after the `frontend/` move.
 
+## 9b. Free-tier guardrails (stay at $0)
+
+Implemented in the CDK stack — no paid services added:
+
+- **Budgets:** exactly 2 monthly cost budgets ($1 forecast/actual alerts, $10 actual/forecast;
+  first two budgets are free) notifying an SNS topic (`alertsEmail` context/env adds an email subscription).
+- **Alarms:** 7 CloudWatch alarms (≤10 free): API 5xx, API p95 latency, aggregate Lambda
+  errors/duration (SEARCH expressions), DynamoDB throttles/system errors, S3 object count.
+- **Throttling/lockout instead of WAF:** API Gateway stage rate/burst limits, plus Dynamo-backed
+  attempt counters (TTL'd items) — 10 failures / 15 min → HTTP 429 on gallery unlock and PIN
+  verification. Download logs get a 90-day TTL to stay inside DynamoDB's free storage.
+- **Cost caps:** prod log retention 30 days (5 GB/mo free ingestion), X-Ray sampling rule at
+  10% (<100k traces/mo free), S3 lifecycle (abort incomplete multipart uploads 7d; Standard-IA after 180d).
+- Set an **account-level spend limit** in the AWS console as a backstop if your account supports it.
+
 ## 10. Operational notes
 
 - **Costs:** DynamoDB on-demand + S3/CloudFront/Lambda/API GW are all pay-per-use;
