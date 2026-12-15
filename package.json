@@ -14,13 +14,16 @@
     "infra:synth": "tsx scripts/build-layer.ts && cd infra && npx cdk synth",
     "infra:diff": "tsx scripts/build-layer.ts && cd infra && npx cdk diff",
     "infra:bootstrap": "cd infra && npx cdk bootstrap",
-    "db:local": "docker run --rm -p 8000:8000 amazon/dynamodb-local -jar DynamoDBLocal.jar -inMemory",
     "db:migrate:d1": "tsx scripts/migrate-d1-to-dynamodb.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"lambda/**/*.{ts,mts}\"",
     "format:check": "prettier --check \"lambda/**/*.{ts,mts}\"",
-    "build:layer": "tsx scripts/build-layer.ts"
+    "build:layer": "tsx scripts/build-layer.ts",
+    "floci:up": "docker compose up -d floci",
+    "floci:down": "docker compose down",
+    "floci:setup": "tsx scripts/floci-setup.ts",
+    "dev:floci": "docker compose up -d floci && tsx scripts/floci-setup.ts && tsx scripts/dev-api.ts"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1190.0",

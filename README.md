@@ -35,7 +35,7 @@ scripts/
   dev-api.ts            local HTTP shim serving the Lambda handlers on :8788
   migrate-d1-to-dynamodb.ts  one-off D1 export → DynamoDB import
 shared/types.ts         DTOs shared by frontend + Lambdas
-docker-compose.yml      DynamoDB Local (+ optional LocalStack profile)
+docker-compose.yml      Floci local AWS emulator (DynamoDB/S3/Lambda/Cognito on :4566)
 ```
 
 ## Prerequisites
@@ -64,13 +64,15 @@ Verify: `curl https://<cdn-domain>/api/health`.
 ## Local development
 
 ```bash
-docker compose up -d          # DynamoDB Local on :8000
+docker compose up -d floci    # Floci local AWS emulator on :4566 (DynamoDB, S3, Lambda, …)
 npm install
-DYNAMODB_ENDPOINT=http://localhost:8000 npm run dev:api   # API shim on :8788 (dev auth injected)
+npm run floci:setup           # create table + bucket in Floci (dev shim also auto-creates)
+npm run dev:api               # API shim on :8788, backed by Floci (dev auth injected)
 npm run dev                   # Vite on :5173, proxies /api -> :8788 (see frontend/vite.config.ts)
+# or all-in-one: npm run dev:floci
 ```
 
-Notes: the shim creates the `delivery-manager-dev` table automatically and injects a dev admin claim, so admin pages work locally without Cognito. S3 presigned URLs fail locally without LocalStack (`--profile localstack`, set `AWS_ENDPOINT_URL_S3`) — upload/download flows need real S3 or LocalStack; DB/gallery flows work against DynamoDB Local alone.
+Notes: local AWS is **Floci** (https://floci.io) at `http://localhost:4566` — the shim defaults `AWS_ENDPOINT_URL`/`DYNAMODB_ENDPOINT`/`S3_ENDPOINT` there (dummy `test` credentials) and creates the `delivery-manager-dev` table + `delivery-manager-assets-dev` bucket automatically, injecting a dev admin claim so admin pages work without Cognito. Presigned S3 upload/download flows work for real against Floci S3. Production is unaffected: without these env vars the SDKs target real AWS (see `lambda/shared/env.ts`).
 
 ## CI/CD
 
@@ -90,5 +92,6 @@ Notes: the shim creates the `delivery-manager-dev` table automatically and injec
 | `npm run infra:synth` / `infra:diff` | CDK synth / diff |
 | `npm run typecheck` | Frontend + Lambda + infra typecheck |
 | `npm run build` | Frontend production build |
-| `npm run dev:api` | Local Lambda-handler shim (DynamoDB Local) |
-| `npm run db:local` | DynamoDB Local via Docker |
+| `npm run dev:api` | Local Lambda-handler shim (backed by Floci) |
+| `npm run dev:floci` | Floci + provisioning + dev shim in one command |
+| `npm run floci:up` / `floci:down` / `floci:setup` | Manage Floci + provision local table/bucket |

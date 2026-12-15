@@ -2,22 +2,42 @@
 /**
  * Local API shim: serves the per-route Lambda handlers over HTTP on :8788,
  * matching the Vite proxy (/api -> 127.0.0.1:8788) from vite.config.ts.
- * Requires DynamoDB Local (npm run db:local) with DYNAMODB_ENDPOINT=http://localhost:8000
- * and table `delivery-manager-dev` (created on boot if missing).
+ * Backed by Floci (local AWS emulator, http://localhost:4566) by default —
+ * start it with `docker compose up -d floci`. The DynamoDB table and S3
+ * assets bucket are created on boot if missing (scripts/floci-setup.ts
+ * provisions the same resources standalone).
  */
 process.env.ALLOW_DEV_AUTH = process.env.ALLOW_DEV_AUTH ?? '1';
+process.env.AWS_ENDPOINT_URL = process.env.AWS_ENDPOINT_URL ?? process.env.FLOCI_ENDPOINT ?? 'http://localhost:4566';
+process.env.DYNAMODB_ENDPOINT = process.env.DYNAMODB_ENDPOINT ?? process.env.AWS_ENDPOINT_URL;
+process.env.S3_ENDPOINT = process.env.S3_ENDPOINT ?? process.env.AWS_ENDPOINT_URL;
+process.env.AWS_ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID ?? 'test';
+process.env.AWS_SECRET_ACCESS_KEY = process.env.AWS_SECRET_ACCESS_KEY ?? 'test';
+process.env.AWS_REGION = process.env.AWS_REGION ?? 'us-east-1';
 process.env.DYNAMODB_TABLE = process.env.DYNAMODB_TABLE ?? 'delivery-manager-dev';
+process.env.S3_BUCKET_NAME = process.env.S3_BUCKET_NAME ?? 'delivery-manager-assets-dev';
 
 import { createServer } from 'node:http';
 import { DynamoDBClient, CreateTableCommand, ListTablesCommand } from '@aws-sdk/client-dynamodb';
+import { CreateBucketCommand, HeadBucketCommand, S3Client } from '@aws-sdk/client-s3';
 import { ROUTES } from '../infra/lib/routes';
 
 const port = Number(process.env.API_PORT ?? 8788);
 type HandlerFn = (event: unknown) => Promise<{ statusCode: number; headers?: Record<string, string>; body?: string; cookies?: string[] }>;
 
+async function ensureBucket() {
+  const client = new S3Client({ endpoint: process.env.S3_ENDPOINT, region: process.env.AWS_REGION, credentials: { accessKeyId: 'test', secretAccessKey: 'test' }, forcePathStyle: true });
+  try {
+    await client.send(new HeadBucketCommand({ Bucket: process.env.S3_BUCKET_NAME! }));
+  } catch {
+    await client.send(new CreateBucketCommand({ Bucket: process.env.S3_BUCKET_NAME! }));
+    console.log(`Created local bucket ${process.env.S3_BUCKET_NAME}`);
+  }
+}
+
 async function ensureTable() {
   if (!process.env.DYNAMODB_ENDPOINT) return;
-  const client = new DynamoDBClient({ endpoint: process.env.DYNAMODB_ENDPOINT, region: 'us-east-1', credentials: { accessKeyId: 'local', secretAccessKey: 'local' } });
+  const client = new DynamoDBClient({ endpoint: process.env.DYNAMODB_ENDPOINT, region: process.env.AWS_REGION, credentials: { accessKeyId: 'test', secretAccessKey: 'test' } });
   const { TableNames } = await client.send(new ListTablesCommand({}));
   if (TableNames?.includes(process.env.DYNAMODB_TABLE!)) return;
   await client.send(new CreateTableCommand({
@@ -55,6 +75,7 @@ async function loadHandler(entry: string): Promise<HandlerFn> {
 
 async function main() {
   await ensureTable();
+  await ensureBucket();
   createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const pathname = url.pathname;

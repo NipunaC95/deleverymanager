@@ -1,17 +1,24 @@
 services:
-  dynamodb-local:
-    image: amazon/dynamodb-local
-    command: -jar DynamoDBLocal.jar -inMemory -sharedDb
-    ports:
-      - "8000:8000"
-  # Optional: local S3 (presigned URLs against it need S3_ENDPOINT + path-style;
-  # handlers read AWS_REGION/bucket from env). Start the API shim with:
-  #   DYNAMODB_ENDPOINT=http://localhost:8000 npm run dev:api
-  localstack:
-    image: localstack/localstack:3
-    environment:
-      SERVICES: s3,dynamodb
-      DEFAULT_REGION: us-east-1
+  # Floci — free/open-source local AWS emulator (single endpoint :4566).
+  # Covers everything this app uses locally: DynamoDB, S3, Lambda, API
+  # Gateway v2, Cognito, IAM/STS. Prod still deploys to real AWS via CDK.
+  #   docker compose up -d floci
+  #   AWS_ENDPOINT_URL=http://localhost:4566 npm run dev:api   (or: npm run dev:floci)
+  floci:
+    image: floci/floci:latest
     ports:
       - "4566:4566"
-    profiles: ["localstack"]
+    environment:
+      FLOCI_HOSTNAME: localhost
+      FLOCI_DEFAULT_REGION: us-east-1
+      FLOCI_DEFAULT_ACCOUNT_ID: "000000000000"
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+    volumes:
+      - floci-data:/app/data
+      # Required only for running Lambdas inside Floci (spawns containers);
+      # harmless when Floci serves just DynamoDB/S3 for the dev shim.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  floci-data:

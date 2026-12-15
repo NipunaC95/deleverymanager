@@ -13,16 +13,20 @@ import { rootLogger, type Logger } from './logger';
 let cached: S3Client | undefined;
 
 export function s3(): S3Client {
-  if (!cached)
+  if (!cached) {
+    const endpoint = env.s3Endpoint();
+
     cached = new S3Client(
-      env.dynamoEndpoint()
+      endpoint
         ? {
             region: env.region(),
-            endpoint: process.env.S3_ENDPOINT || undefined,
-            forcePathStyle: !!process.env.S3_ENDPOINT,
+            endpoint,
+            forcePathStyle: true,
+            credentials: env.awsCredentials(),
           }
         : { region: env.region() },
     );
+  }
 
   return cached;
 }

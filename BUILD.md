@@ -67,11 +67,12 @@ lambda-layer/               Lambda Layer asset dir (generated JS git-ignored,
 scripts/
   build-layer.ts              builds the shared Lambda Layer (tsc → CJS) + local symlink
   deploy.ts                   one-command deploy (see §5; builds the layer first)
-  dev-api.ts                  local HTTP shim serving Lambda handlers on :8788
+  dev-api.ts                  local HTTP shim serving Lambda handlers on :8788 (backed by Floci)
+  floci-setup.ts              idempotent Floci provisioning (DynamoDB table + S3 bucket/CORS)
   migrate-d1-to-dynamodb.ts   one-off Cloudflare D1 → DynamoDB data migration
 
 shared/types.ts               DTOs shared by frontend and Lambdas (@shared/types)
-docker-compose.yml            DynamoDB Local (+ optional LocalStack profile)
+docker-compose.yml            Floci local AWS emulator service (port 4566)
 package.json                  single root lockfile for ALL workspaces (frontend deps
                               resolve from repo-root node_modules; `npm --prefix frontend …` works)
 tsconfig.json                 root typecheck config covering frontend + shared
@@ -179,23 +180,39 @@ vars: `ADMIN_ALLOWED_EMAILS`, `AWS_REGION`.
 
 ---
 
-## 6. Local development
+## 6. Local development — Floci (prod stays on real AWS)
+
+Local development uses **Floci** (https://floci.io), the free open-source AWS
+emulator: one endpoint (`http://localhost:4566`) emulating DynamoDB, S3,
+Lambda, API Gateway v2, Cognito, IAM/STS and more — the same wire protocols
+and SDKs as production. Production is unchanged: CDK deploys to real AWS.
 
 ```bash
-docker compose up -d dynamodb-local                       # DynamoDB Local on :8000
-DYNAMODB_ENDPOINT=http://localhost:8000 npm run dev:api   # Lambda shim on :8788 (39 routes)
-npm run dev                                               # Vite on :5173, proxies /api → :8788
+docker compose up -d floci        # or: npm run floci:up
+npm run floci:setup               # idempotent: table + bucket/CORS in Floci
+npm run dev:api                   # Lambda handlers shim on :8788 (defaults to Floci)
+npm run dev                       # Vite on :5173, proxies /api -> :8788
+# …or all-in-one: npm run dev:floci   (floci up + setup + dev shim)
 ```
 
-- `scripts/dev-api.ts` builds the same route table as CDK, creates the
-  `delivery-manager-dev` table automatically (GSI1/GSI2), maps `{param}` paths to
-  API GW v2 events, and injects a dev admin claim (`ALLOW_DEV_AUTH=1`), so admin
-  pages work locally without Cognito.
-- Frontend-only work: `npm --prefix frontend run dev|build|typecheck` also works
-  (dependencies resolve from the repo-root `node_modules`).
-- S3 presigned upload/download flows need a real bucket (set `S3_BUCKET_NAME` +
-  credentials) or LocalStack (`docker compose --profile localstack up -d`,
-  `AWS_ENDPOINT_URL_S3=http://localhost:4566`). Gallery/DB flows work with DynamoDB Local alone.
+- `docker-compose.yml` runs `floci/floci:latest` on :4566 with persistent
+  storage (`floci-data` volume). The app talks to it via standard SDK endpoint
+  env vars — `AWS_ENDPOINT_URL=http://localhost:4566` (or per-service
+  `DYNAMODB_ENDPOINT`/`S3_ENDPOINT`), dummy credentials `test/test`,
+  `AWS_REGION=us-east-1` (`lambda/shared/env.ts`). **These env vars are only
+  set locally; unset in prod**, where the SDKs use real AWS endpoints/roles.
+- `scripts/floci-setup.ts` provisions the exact prod-shaped resources:
+  DynamoDB table `delivery-manager-dev` (PK/SK + GSI1/GSI2) and S3 bucket
+  `delivery-manager-assets-dev` with CORS for `localhost:5173/4173`.
+  `scripts/dev-api.ts` also creates them on boot if missing.
+- The dev loop runs the same handler code in-process via the shim (with a
+  dev-admin claim injected), so presigned S3 uploads/downloads hit Floci S3
+  for real. Floci can also execute the Lambdas/API Gateway/Cognito from zips
+  if you want to test that path (needs the Docker socket, already mounted in
+  compose) — the shim remains the fast default loop.
+- Handy: `aws --endpoint-url http://localhost:4566 dynamodb list-tables`,
+  `aws --endpoint-url http://localhost:4566 s3 ls s3://delivery-manager-assets-dev/`,
+  Floci web console on http://localhost:4566.
 
 ### Root npm scripts
 
@@ -210,7 +227,8 @@ npm run dev                                               # Vite on :5173, proxi
 | `npm run deploy` | Full AWS deploy (`scripts/deploy.ts`) |
 | `npm run deploy:infra` | CDK deploy only (+ outputs file) |
 | `npm run infra:synth` / `infra:diff` / `infra:bootstrap` | CDK synth / diff / bootstrap |
-| `npm run db:local` | DynamoDB Local via Docker |
+| `npm run floci:up` / `floci:down` | Start/stop the Floci local AWS emulator |
+| `npm run floci:setup` | Provision table+bucket in Floci |
 | `npm run db:migrate:d1` | One-off D1 → DynamoDB data migration |
 | `npm run build:layer` | Rebuild the shared Lambda Layer from `lambda/shared/**` (auto-run by synth/deploy scripts) |
 

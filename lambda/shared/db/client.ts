@@ -23,7 +23,7 @@ export function docClient(): DynamoDBDocumentClient {
       ? {
           endpoint,
           region: env.region(),
-          credentials: { accessKeyId: 'local', secretAccessKey: 'local' },
+          credentials: env.awsCredentials(),
         }
       : { region: env.region() },
   );
