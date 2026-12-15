@@ -43,6 +43,7 @@ const COMMON_ERRORS: Record<string, [string, Schema]> = {
   '401': ['Authentication required', ref('Error')],
   '403': ['Forbidden', ref('Error')],
   '404': ['Not found', ref('Error')],
+  '429': ['Too many failed attempts (unlock/PIN lockout)', ref('Error')],
   '500': ['Internal server error', ref('Error')],
 };
 

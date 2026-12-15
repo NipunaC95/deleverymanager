@@ -127,6 +127,16 @@ export interface DownloadLogItem {
   variant: string;
   userAgent: string | null;
   createdAt: string;
+  ttlEpoch?: number;
+}
+
+export interface AttemptItem {
+  PK: string;
+  SK: string;
+  entity: 'ATTEMPT';
+  count: number;
+  windowStartEpoch: number;
+  ttlEpoch: number;
 }
 
 export interface SettingsItem {
@@ -149,4 +159,5 @@ export type AnyItem =
   | AnnotationItem
   | NotificationItem
   | DownloadLogItem
+  | AttemptItem
   | SettingsItem;

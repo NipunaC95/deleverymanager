@@ -13,6 +13,12 @@ import * as logs from 'aws-cdk-lib/aws-logs';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
+import * as budgets from 'aws-cdk-lib/aws-budgets';
+import * as xray from 'aws-cdk-lib/aws-xray';
 import { ROUTES } from './routes';
 
 export interface DeliveryManagerStackProps extends cdk.StackProps { stage: string }
@@ -37,6 +43,8 @@ export class DeliveryManagerStack extends cdk.Stack {
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       deletionProtection: isProd,
+      // TTL attribute for attempt-lockout counters + expiring download logs (free at this scale).
+      timeToLiveAttribute: 'ttlEpoch',
       encryption: dynamodb.TableEncryption.AWS_MANAGED,
       removalPolicy: isProd ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
     });
@@ -50,6 +58,10 @@ export class DeliveryManagerStack extends cdk.Stack {
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       versioned: false,
+      lifecycleRules: [
+        { abortIncompleteMultipartUploadAfter: cdk.Duration.days(7) },
+        { transitions: [{ storageClass: s3.StorageClass.INFREQUENT_ACCESS, transitionAfter: cdk.Duration.days(180) }] },
+      ],
       cors: [{
         allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET, s3.HttpMethods.HEAD],
         allowedOrigins: ['*'],
@@ -158,7 +170,8 @@ export class DeliveryManagerStack extends cdk.Stack {
           sourceMap: true,
         },
         tracing: lambda.Tracing.ACTIVE,
-        logRetention: isProd ? logs.RetentionDays.SIX_MONTHS : logs.RetentionDays.ONE_WEEK,
+        // 30d in prod keeps log ingestion inside CloudWatch's 5 GB/mo free tier.
+        logRetention: isProd ? logs.RetentionDays.ONE_MONTH : logs.RetentionDays.ONE_WEEK,
       });
       table.grantReadWriteData(fn);
       assetsBucket.grantReadWrite(fn);
@@ -176,6 +189,15 @@ export class DeliveryManagerStack extends cdk.Stack {
         maxAge: cdk.Duration.hours(1),
       },
     });
+
+    // Free abuse protection: stage-level throttling (no paid WAF needed).
+    if (api.defaultStage) {
+      const cfnStage = api.defaultStage.node.defaultChild as apigwv2.CfnStage;
+
+      cfnStage.routeSettings = [
+        { routeKey: '$default', throttlingBurstLimit: 1000, throttlingRateLimit: 200 },
+      ];
+    }
 
     const jwtAuthorizer = new HttpJwtAuthorizer(`CognitoAuthorizer-${stage}`, `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, {
       jwtAudience: [userPoolClient.userPoolClientId],
@@ -231,6 +253,127 @@ export class DeliveryManagerStack extends cdk.Stack {
       },
     });
 
+    // ---------------- Free-tier guardrails: budgets, alarms, X-Ray sampling ----------------
+    // Stay at $0: max 2 Budgets (first two are free), max 10 CloudWatch alarms
+    // (first 10 free), SNS email alerts, 10% X-Ray sampling (<100k traces/mo free).
+    const alertsEmail = ctx('alertsEmail', process.env.ALERTS_EMAIL ?? '');
+    const alertsTopic = new sns.Topic(this, 'AlertsTopic', {
+      displayName: `delivery-manager-alerts-${stage}`,
+      topicName: `delivery-manager-alerts-${stage}`,
+    });
+    if (alertsEmail) alertsTopic.addSubscription(new subscriptions.EmailSubscription(alertsEmail));
+    const snsAction = new cwActions.SnsAction(alertsTopic);
+
+    const searchMetric = (expression: string, _statistic: string) =>
+      new cloudwatch.MathExpression({
+        expression,
+        usingMetrics: {},
+        period: cdk.Duration.minutes(5),
+      });
+    const addAlarm = (id: string, props: cloudwatch.AlarmProps) => {
+      const alarm = new cloudwatch.Alarm(this, id, { treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, evaluationPeriods: 1, ...props });
+      alarm.addAlarmAction(snsAction);
+      return alarm;
+    };
+
+    addAlarm('ApiServerErrorsAlarm', {
+      alarmName: `dm-${stage}-api-5xx`,
+      alarmDescription: 'API Gateway 5xx errors >= 10 in 5 minutes',
+      metric: api.metricServerError({ period: cdk.Duration.minutes(5), statistic: 'Sum' }),
+      threshold: 10,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    });
+    addAlarm('ApiLatencyAlarm', {
+      alarmName: `dm-${stage}-api-latency-p95`,
+      alarmDescription: 'API Gateway p95 latency >= 3000ms over 5 minutes',
+      metric: api.metricLatency({ period: cdk.Duration.minutes(5), statistic: 'p95' }),
+      threshold: 3000,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    });
+    addAlarm('LambdaErrorsAlarm', {
+      alarmName: `dm-${stage}-lambda-errors`,
+      alarmDescription: 'Total Lambda errors >= 5 in 5 minutes (all route functions)',
+      metric: searchMetric(`SEARCH('{AWS/Lambda,FunctionName} MetricName="Errors"', 'Sum', 300)`, 'Sum'),
+      threshold: 5,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    });
+    addAlarm('LambdaDurationAlarm', {
+      alarmName: `dm-${stage}-lambda-duration-p95`,
+      alarmDescription: 'Lambda p95 duration >= 3000ms over 5 minutes',
+      metric: searchMetric(`SEARCH('{AWS/Lambda,FunctionName} MetricName="Duration"', 'p95', 300)`, 'p95'),
+      threshold: 3000,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    });
+    addAlarm('DynamoThrottledAlarm', {
+      alarmName: `dm-${stage}-dynamo-throttled`,
+      alarmDescription: 'DynamoDB throttled requests > 0 in 5 minutes',
+      metric: searchMetric(`SEARCH('{AWS/DynamoDB,TableName} TableName="${table.tableName}" MetricName="ThrottledRequests"', 'Sum', 300)`, 'Sum'),
+      threshold: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    });
+    addAlarm('DynamoErrorsAlarm', {
+      alarmName: `dm-${stage}-dynamo-system-errors`,
+      alarmDescription: 'DynamoDB system errors > 0 in 5 minutes',
+      metric: searchMetric(`SEARCH('{AWS/DynamoDB,TableName} TableName="${table.tableName}" MetricName="SystemErrors"', 'Sum', 300)`, 'Sum'),
+      threshold: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    });
+    addAlarm('AssetsObjectCountAlarm', {
+      alarmName: `dm-${stage}-assets-objects`,
+      alarmDescription: 'Assets bucket object count >= 100000 (storage cost watch)',
+      metric: searchMetric(`SEARCH('{AWS/S3,BucketName} BucketName="${assetsBucket.bucketName}" MetricName="NumberOfObjects"', 'Maximum', 86400)`, 'Maximum'),
+      threshold: 100000,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    });
+
+    const budgetSubscribers: budgets.CfnBudget.NotificationWithSubscribersProperty['subscribers'] = [
+      { subscriptionType: 'SNS', address: alertsTopic.topicArn },
+      ...(alertsEmail ? [{ subscriptionType: 'EMAIL', address: alertsEmail }] : []),
+    ];
+    const makeBudget = (id: string, amount: number, notifications: Array<{ type: 'ACTUAL' | 'FORECASTED'; threshold: number }>) => {
+      new budgets.CfnBudget(this, id, {
+        budget: {
+          budgetName: `dm-${stage}-monthly-${amount}`,
+          budgetLimit: { amount, unit: 'USD' },
+          timeUnit: 'MONTHLY',
+          budgetType: 'COST',
+        },
+        notificationsWithSubscribers: notifications.map((n) => ({
+          notification: {
+            notificationType: n.type,
+            threshold: n.threshold,
+            thresholdType: 'PERCENTAGE',
+            comparisonOperator: 'GREATER_THAN_OR_EQUAL_TO',
+          },
+          subscribers: budgetSubscribers,
+        })),
+      });
+    };
+    // Exactly 2 budgets — the first two are free on every account.
+    makeBudget('Budget1Dollar', 1, [
+      { type: 'FORECASTED', threshold: 50 },
+      { type: 'ACTUAL', threshold: 100 },
+    ]);
+    makeBudget('Budget10Dollar', 10, [
+      { type: 'ACTUAL', threshold: 50 },
+      { type: 'FORECASTED', threshold: 100 },
+    ]);
+
+    new xray.CfnSamplingRule(this, 'SamplingRule', {
+      samplingRule: {
+        ruleName: `dm-${stage}-lambda-sample`,
+        priority: 1,
+        fixedRate: 0.1,
+        reservoirSize: 1,
+        resourceArn: '*',
+        host: '*',
+        httpMethod: '*',
+        urlPath: '*',
+        serviceName: '*',
+        serviceType: 'AWS::Lambda',
+      },
+    });
+
     // ---------------- Outputs ----------------
     new cdk.CfnOutput(this, 'ApiEndpoint', { value: api.apiEndpoint, exportName: `dm-${stage}-api-endpoint` });
     new cdk.CfnOutput(this, 'DistributionDomainName', { value: distribution.domainName, exportName: `dm-${stage}-cdn-domain` });
@@ -242,6 +385,7 @@ export class DeliveryManagerStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'UserPoolClientId', { value: userPoolClient.userPoolClientId });
     new cdk.CfnOutput(this, 'CognitoDomain', { value: `${userPoolDomain.domainName}.auth.${this.region}.amazoncognito.com` });
     new cdk.CfnOutput(this, 'SharedLayerArn', { value: sharedLayer.layerVersionArn });
+    new cdk.CfnOutput(this, 'AlertsTopicArn', { value: alertsTopic.topicArn });
   }
 }
 

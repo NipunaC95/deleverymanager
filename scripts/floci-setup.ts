@@ -13,7 +13,12 @@
  * Env overrides: FLOCI_ENDPOINT (default http://localhost:4566),
  * DYNAMODB_TABLE, S3_BUCKET_NAME, AWS_REGION.
  */
-import { CreateTableCommand, DynamoDBClient, ListTablesCommand } from '@aws-sdk/client-dynamodb';
+import {
+  CreateTableCommand,
+  DynamoDBClient,
+  ListTablesCommand,
+  UpdateTimeToLiveCommand,
+} from '@aws-sdk/client-dynamodb';
 import { CreateBucketCommand, PutBucketCorsCommand, S3Client, HeadBucketCommand } from '@aws-sdk/client-s3';
 import {
   AdminAddUserToGroupCommand,
@@ -43,7 +48,15 @@ async function ensureTable() {
   const client = new DynamoDBClient({ endpoint, region, credentials });
   const { TableNames } = await client.send(new ListTablesCommand({}));
   if (TableNames?.includes(tableName)) {
-    console.log(`dynamodb table exists: ${tableName}`);
+    await client
+      .send(
+        new UpdateTimeToLiveCommand({
+          TableName: tableName,
+          TimeToLiveSpecification: { Enabled: true, AttributeName: 'ttlEpoch' },
+        }),
+      )
+      .catch(() => undefined);
+    console.log(`dynamodb table exists: ${tableName} (TTL ensured)`);
     return;
   }
   await client.send(
@@ -82,7 +95,13 @@ async function ensureTable() {
       ],
     }),
   );
-  console.log(`dynamodb table created: ${tableName}`);
+  await client.send(
+    new UpdateTimeToLiveCommand({
+      TableName: tableName,
+      TimeToLiveSpecification: { Enabled: true, AttributeName: 'ttlEpoch' },
+    }),
+  );
+  console.log(`dynamodb table created: ${tableName} (TTL ttlEpoch enabled)`);
 }
 
 async function ensureBucket() {

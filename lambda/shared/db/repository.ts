@@ -18,6 +18,7 @@ import type {
   AnnotationItem,
   NotificationItem,
   DownloadLogItem,
+  AttemptItem,
   SettingsItem,
   GalleryStatus,
 } from './types';
@@ -355,12 +356,73 @@ export async function markAllNotificationsRead(): Promise<void> {
 export async function createDownloadLog(
   input: Omit<DownloadLogItem, 'PK' | 'SK' | 'entity'>,
 ): Promise<void> {
+  // TTL after 90 days keeps the table inside DynamoDB's free storage tier.
+  const ttlEpoch = Math.floor(Date.parse(input.createdAt) / 1000) + 90 * 86400;
+
   await putItem({
     ...input,
+    ttlEpoch: Number.isFinite(ttlEpoch) ? ttlEpoch : undefined,
     entity: 'DOWNLOAD_LOG',
     PK: galleryPK(input.galleryId),
     SK: `DOWNLOAD#${input.createdAt}#${input.id}`,
   } as DownloadLogItem);
+}
+
+// ---------- Attempt lockouts (free-tier brute-force protection, replaces paid WAF rules) ----------
+const attemptKey = (kind: string, subject: string) => ({
+  PK: `ATTEMPT#${kind}#${subject}`,
+  SK: 'META',
+});
+
+export async function isAttemptLocked(
+  kind: string,
+  subject: string,
+  maxAttempts: number,
+  windowSeconds: number,
+): Promise<boolean> {
+  const key = attemptKey(kind, subject);
+  const item = await getItem<AttemptItem>(key.PK, key.SK, true);
+
+  if (!item) return false;
+
+  const now = Math.floor(Date.now() / 1000);
+
+  if (now - item.windowStartEpoch >= windowSeconds) return false;
+
+  return item.count >= maxAttempts;
+}
+
+export async function registerFailedAttempt(
+  kind: string,
+  subject: string,
+  windowSeconds: number,
+): Promise<void> {
+  const key = attemptKey(kind, subject);
+  const now = Math.floor(Date.now() / 1000);
+  const existing = await getItem<AttemptItem>(key.PK, key.SK, true);
+
+  if (!existing || now - existing.windowStartEpoch >= windowSeconds) {
+    await putItem({
+      ...key,
+      entity: 'ATTEMPT',
+      count: 1,
+      windowStartEpoch: now,
+      ttlEpoch: now + windowSeconds + 3600,
+    } as AttemptItem);
+
+    return;
+  }
+
+  await updateItem(key.PK, key.SK, {
+    count: existing.count + 1,
+    ttlEpoch: existing.windowStartEpoch + windowSeconds + 3600,
+  });
+}
+
+export async function clearFailedAttempts(kind: string, subject: string): Promise<void> {
+  const key = attemptKey(kind, subject);
+
+  await deleteItem(key.PK, key.SK);
 }
 
 export async function listDownloadLogs(galleryId: string, limit = 100): Promise<DownloadLogItem[]> {

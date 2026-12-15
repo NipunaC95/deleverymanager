@@ -1,7 +1,12 @@
 import { createHandler, json, fail } from 'delivery-manager-shared/http';
 import { verifyPassword } from 'delivery-manager-shared/crypto';
 import { issueClientCookie } from 'delivery-manager-shared/auth';
-import { getGalleryBySlug } from 'delivery-manager-shared/db/repository';
+import {
+  getGalleryBySlug,
+  isAttemptLocked,
+  registerFailedAttempt,
+  clearFailedAttempts,
+} from 'delivery-manager-shared/db/repository';
 import { isExpired } from 'delivery-manager-shared/clientPortal';
 
 export const handler = createHandler(async (req) => {
@@ -21,14 +26,23 @@ export const handler = createHandler(async (req) => {
     return fail(403, 'This gallery link has expired.');
   }
 
+  // Free brute-force protection: 10 failed attempts per slug per 15 minutes.
+  if (await isAttemptLocked('password', slug, 10, 900)) {
+    req.logger.warn('client.unlock_locked', { galleryId: gallery.id, slug });
+
+    return fail(429, 'Too many failed attempts. Please try again later.');
+  }
+
   const ok = await verifyPassword(password, gallery.passwordHash);
 
   if (!ok) {
+    await registerFailedAttempt('password', slug, 900);
     req.logger.warn('client.unlock_invalid_password', { galleryId: gallery.id, slug });
 
     return fail(401, 'Incorrect gallery password.');
   }
 
+  await clearFailedAttempts('password', slug);
   req.logger.info('client.unlock_success', { galleryId: gallery.id, slug });
 
   return json({ ok: true }, 200, [
