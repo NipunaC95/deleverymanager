@@ -11,7 +11,6 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
 export function HomePage() {
@@ -63,14 +62,6 @@ export function HomePage() {
             <div className="h-full w-full rounded-[6px] bg-gradient-to-br from-zinc-300 to-zinc-200 dark:from-zinc-800 dark:to-zinc-700" />
           </div>
           <div className="relative z-10 mx-auto max-w-[680px] space-y-6">
-            <Badge
-              variant="outline"
-              className="mx-auto h-7 gap-1.5 rounded-full bg-card px-3 font-mono text-[12px] font-medium sf-card-shadow"
-            >
-              <span className="size-1.5 rounded-full bg-[#147046] dark:bg-emerald-400" />
-              AWS · Lambda · API Gateway · Presigned Zero-Worker Uploads
-            </Badge>
-
             <h1 className="text-4xl font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[56px]">
               Photo proofing, pen markup, and clean final delivery.
             </h1>
