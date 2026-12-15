@@ -6,7 +6,7 @@
  * 1. cdk deploy (props from env/context) -> writes infra-outputs.json
  * 2. Merges CloudFront callback URL into the Cognito app client
  * 3. Builds the Vite frontend with VITE_COGNITO_* from stack outputs
- * 4. aws s3 sync dist/ -> frontend bucket + CloudFront invalidation
+ * 4. aws s3 sync frontend/dist/ -> frontend bucket + CloudFront invalidation
  *
  * Env: AWS_PROFILE, CDK_DEFAULT_REGION, JWT_SECRET, GOOGLE_CLIENT_ID,
  *      GOOGLE_CLIENT_SECRET, ADMIN_ALLOWED_EMAILS, NOTIFICATION_WEBHOOK_URL,
@@ -98,7 +98,7 @@ async function main() {
   const bucket = outputs.FrontendBucketName;
   const distId = outputs.DistributionId;
   if (!bucket) throw new Error('FrontendBucketName missing from stack outputs.');
-  run(`aws s3 sync dist/ s3://${bucket}/ --delete --region ${region}`);
+  run(`aws s3 sync frontend/dist/ s3://${bucket}/ --delete --region ${region}`);
   if (distId) run(`aws cloudfront create-invalidation --distribution-id ${distId} --paths '/*' --region ${region}`);
   console.log(`\nDeployed: https://${outputs.DistributionDomainName}`);
   console.log(`API:      ${outputs.ApiEndpoint}`);

@@ -19,9 +19,9 @@
     "exactOptionalPropertyTypes": false,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"],
+      "@/*": ["frontend/src/*"],
       "@shared/*": ["shared/*"]
     }
   },
-  "include": ["src", "shared", "vite.config.ts"]
+  "include": ["frontend/src", "shared", "frontend/vite.config.ts"]
 }
