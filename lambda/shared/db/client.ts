@@ -12,8 +12,8 @@ export function docClient(): DynamoDBDocumentClient {
 }
 export const table = () => env.table();
 
-export async function putItem(item: Record<string, unknown>, condition?: string): Promise<void> {
-  await docClient().send(new PutCommand({ TableName: table(), Item: item, ...(condition ? { ConditionExpression: condition } : {}) }));
+export async function putItem(item: object, condition?: string): Promise<void> {
+  await docClient().send(new PutCommand({ TableName: table(), Item: item as Record<string, unknown>, ...(condition ? { ConditionExpression: condition } : {}) }));
 }
 export async function getItem<T = Record<string, unknown>>(PK: string, SK: string, consistent = false): Promise<T | null> {
   const r = await docClient().send(new GetCommand({ TableName: table(), Key: { PK, SK }, ConsistentRead: consistent }));
@@ -56,13 +56,13 @@ export function chunk<T>(arr: T[], size: number): T[][] {
 export async function batchDelete(keys: Array<{ PK: string; SK: string }>): Promise<void> {
   for (const group of chunk(keys, 25)) {
     if (!group.length) continue;
-    await docClient().send(new BatchWriteCommand({ TableName: table(), RequestItems: { [table()]: group.map((Key) => ({ DeleteRequest: { Key } })) } }));
+    await docClient().send(new BatchWriteCommand({ RequestItems: { [table()]: group.map((Key) => ({ DeleteRequest: { Key } })) } }));
   }
 }
-export async function batchPut(items: Array<Record<string, unknown>>): Promise<void> {
+export async function batchPut(items: Array<object>): Promise<void> {
   for (const group of chunk(items, 25)) {
     if (!group.length) continue;
-    await docClient().send(new BatchWriteCommand({ TableName: table(), RequestItems: { [table()]: group.map((Item) => ({ PutRequest: { Item } })) } }));
+    await docClient().send(new BatchWriteCommand({ RequestItems: { [table()]: group.map((Item) => ({ PutRequest: { Item: Item as Record<string, unknown> } })) } }));
   }
 }
 export async function batchGet<T = Record<string, unknown>>(keys: Array<{ PK: string; SK: string }>): Promise<Array<T>> {
@@ -75,10 +75,10 @@ export async function batchGet<T = Record<string, unknown>>(keys: Array<{ PK: st
   return out;
 }
 export async function transactWrite(items: Array<Record<string, unknown>>): Promise<void> {
-  await docClient().send(new TransactWriteCommand({ TableName: table(), TransactItems: items as never }));
+  await docClient().send(new TransactWriteCommand({ TransactItems: items as never }));
 }
 export interface QueryOpts {
-  indexName?: string; limit?: number; scanForward?: boolean;
+  indexName?: string; pkAttr?: string; limit?: number; scanForward?: boolean;
   skBeginsWith?: string; filterExpression?: string;
   expressionAttributeValues?: Record<string, unknown>;
   exclusiveStartKey?: Record<string, unknown>;

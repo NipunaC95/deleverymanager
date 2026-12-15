@@ -1,6 +1,6 @@
 import type { PresignUploadResponse } from '@shared/types';
 import { logger } from './logger';
-import { getAccessToken } from './cognito';
+import { getAccessToken, clearTokens } from './cognito';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -78,6 +78,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     throw apiErr;
   }
 
+  if (path === '/api/admin/logout') clearTokens();
   return parsed as T;
 }
 

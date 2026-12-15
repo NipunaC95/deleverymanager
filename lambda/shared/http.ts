@@ -95,7 +95,7 @@ export function createHandler(
       return res;
     } catch (err) {
       req.logger.error('http.unhandled_error', err);
-      return { ...json({ error: 'Internal server error', requestId: req.requestId }, 500), headers: baseHeaders({ 'Content-Type': 'application/json', 'X-Request-Id': req.requestId }) } as APIGatewayProxyResultV2;
+      return { ...(json({ error: 'Internal server error', requestId: req.requestId }, 500) as object), headers: baseHeaders({ 'Content-Type': 'application/json', 'X-Request-Id': req.requestId }) } as APIGatewayProxyResultV2;
     }
   };
 }

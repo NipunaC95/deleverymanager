@@ -6,9 +6,10 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
-import * as apigwv2 from 'aws-cdk-lib/aws-apigwv2';
-import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigwv2-integrations';
-import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigwv2-authorizers';
+import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as iam from 'aws-cdk-lib/aws-iam';
@@ -96,7 +97,7 @@ export class DeliveryManagerStack extends cdk.Stack {
       });
     }
     const domainPrefix = ctx('cognitoDomainPrefix', `delivery-manager-${stage}-${cdk.Stack.of(this).account.slice(-6)}`);
-    const userPoolDomain = userPool.addDomain('PoolDomain', { domainPrefix });
+    const userPoolDomain = userPool.addDomain('PoolDomain', { cognitoDomain: { domainPrefix } });
     const userPoolClient = userPool.addClient('WebClient', {
       userPoolClientName: `delivery-manager-web-${stage}`,
       generateSecret: false,
@@ -106,7 +107,7 @@ export class DeliveryManagerStack extends cdk.Stack {
         callbackUrls,
         logoutUrls: callbackUrls,
       },
-      supportedIdentityProviders: googleIdp ? [googleIdp] : [cognito.UserPoolClientProvider.COGNITO],
+      supportedIdentityProviders: googleIdp ? [cognito.UserPoolClientIdentityProvider.GOOGLE] : [cognito.UserPoolClientIdentityProvider.COGNITO],
       authFlows: { userSrp: true },
       preventUserExistenceErrors: true,
       readAttributes: new cognito.ClientAttributes().withStandardAttributes({ email: true, givenName: true, familyName: true }),
@@ -139,7 +140,7 @@ export class DeliveryManagerStack extends cdk.Stack {
         environment: lambdaEnv,
         bundling: { externalModules: ['@aws-sdk/*'], minify: false, sourceMap: true },
         tracing: lambda.Tracing.ACTIVE,
-        logRetention: isProd ? lambda.RetentionDays.SIX_MONTHS : lambda.RetentionDays.ONE_WEEK,
+        logRetention: isProd ? logs.RetentionDays.SIX_MONTHS : logs.RetentionDays.ONE_WEEK,
       });
       table.grantReadWriteData(fn);
       assetsBucket.grantReadWrite(fn);
@@ -158,8 +159,7 @@ export class DeliveryManagerStack extends cdk.Stack {
       },
     });
 
-    const jwtAuthorizer = new HttpJwtAuthorizer(`CognitoAuthorizer-${stage}`, {
-      jwtIssuer: `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`,
+    const jwtAuthorizer = new HttpJwtAuthorizer(`CognitoAuthorizer-${stage}`, `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, {
       jwtAudience: [userPoolClient.userPoolClientId],
       identitySource: '$request.header.Authorization',
     });

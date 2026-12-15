@@ -15,7 +15,7 @@
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CognitoIdentityProviderClient, GetUserPoolClientCommand, UpdateUserPoolClientCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { CognitoIdentityProviderClient, DescribeUserPoolClientCommand, UpdateUserPoolClientCommand } from '@aws-sdk/client-cognito-identity-provider';
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -48,7 +48,7 @@ async function addCognitoCallback(outputs: Record<string, string>) {
   if (!poolId || !clientId || !cdn) return;
   const callback = `https://${cdn}/admin/login`;
   const client = new CognitoIdentityProviderClient({ region });
-  const existing = await client.send(new GetUserPoolClientCommand({ UserPoolId: poolId, ClientId: clientId }));
+  const existing = await client.send(new DescribeUserPoolClientCommand({ UserPoolId: poolId, ClientId: clientId }));
   const c = existing.UserPoolClient;
   const merge = (urls: string[] | undefined) => [...new Set([...(urls ?? []), callback, 'http://localhost:5173/admin/login', 'http://localhost:4173/admin/login'])];
   await client.send(new UpdateUserPoolClientCommand({
@@ -64,7 +64,6 @@ async function addCognitoCallback(outputs: Record<string, string>) {
     ReadAttributes: c?.ReadAttributes,
     WriteAttributes: c?.WriteAttributes,
     PreventUserExistenceErrors: c?.PreventUserExistenceErrors,
-    GenerateSecret: c?.GenerateSecret,
   }));
   console.log(`Cognito callback updated: ${callback}`);
 }
@@ -91,6 +90,7 @@ async function main() {
     VITE_COGNITO_CLIENT_ID: outputs.UserPoolClientId ?? '',
     VITE_COGNITO_REDIRECT_URI: outputs.DistributionDomainName ? `https://${outputs.DistributionDomainName}/admin/login` : 'http://localhost:5173/admin/login',
     VITE_API_BASE_URL: '',
+    ...(process.env.GOOGLE_CLIENT_ID ? { VITE_COGNITO_IDENTITY_PROVIDER: 'Google' } : {}),
   };
   writeFileSync(join(root, '.env.aws'), Object.entries(viteEnv).map(([k, v]) => `${k}=${v}`).join('\n') + '\n');
   if (!skipBuild) run('npm run build', viteEnv);
