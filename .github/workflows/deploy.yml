@@ -32,6 +32,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --legacy-peer-deps
+      - run: npm run lint
       - run: npm run typecheck
       - name: Deploy (CDK + frontend to S3/CloudFront)
         run: npm run deploy -- --stage "$STAGE"
