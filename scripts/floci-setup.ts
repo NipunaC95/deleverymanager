@@ -115,7 +115,7 @@ async function ensureBucket() {
 
 const POOL_NAME = 'delivery-manager-admins-dev';
 const CLIENT_NAME = 'delivery-manager-web-local';
-const TEST_ADMIN = { email: 'admin@localhost', password: 'Test1234!' };
+const TEST_ADMIN = { email: 'admin@example.com', password: 'Test1234!' };
 
 async function ensureCognito() {
   const client = new CognitoIdentityProviderClient({ endpoint, region, credentials });
@@ -182,6 +182,7 @@ async function ensureCognito() {
         ExplicitAuthFlows: ['ALLOW_USER_SRP_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
         SupportedIdentityProviders: hasGoogle ? ['Google', 'COGNITO'] : ['COGNITO'],
         AllowedOAuthFlows: ['code'],
+        AllowedOAuthFlowsUserPoolClient: true,
         AllowedOAuthScopes: ['openid', 'email', 'profile'],
         CallbackURLs: ['http://localhost:5173/admin/login'],
         LogoutURLs: ['http://localhost:5173/admin/login'],

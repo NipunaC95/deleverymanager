@@ -210,6 +210,17 @@ npm run dev                       # Vite on :5173, proxies /api -> :8788
   for real. Floci can also execute the Lambdas/API Gateway/Cognito from zips
   if you want to test that path (needs the Docker socket, already mounted in
   compose) — the shim remains the fast default loop.
+- **Google sign-in locally:** Floci Cognito supports Google federation for
+  real. Run `GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… npm run floci:setup`
+  (creates pool + Google IdP + client, writes `VITE_COGNITO_*` into
+  `frontend/.env.local` with Floci's `/cognito-idp` path prefix), and register
+  `http://localhost:4566/cognito-idp/oauth2/idpresponse` as a redirect URI in
+  that Google OAuth client (Google allows HTTP on localhost). The frontend
+  then does the real Google round-trip: Floci `/oauth2/authorize` → Google →
+  Floci `/oauth2/idpresponse` → `http://localhost:5173/admin/login?code=…`.
+  Without Google credentials, `floci:setup` still creates a managed-login
+  test user (`admin@example.com` / `Test1234!`, `admin` group) usable via
+  Floci's login form at `http://localhost:4566/cognito-idp/login`.
 - Handy: `aws --endpoint-url http://localhost:4566 dynamodb list-tables`,
   `aws --endpoint-url http://localhost:4566 s3 ls s3://delivery-manager-assets-dev/`,
   Floci web console on http://localhost:4566.

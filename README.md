@@ -72,7 +72,7 @@ npm run dev                   # Vite on :5173, proxies /api -> :8788 (see fronte
 # or all-in-one: npm run dev:floci
 ```
 
-Notes: local AWS is **Floci** (https://floci.io) at `http://localhost:4566` — the shim defaults `AWS_ENDPOINT_URL`/`DYNAMODB_ENDPOINT`/`S3_ENDPOINT` there (dummy `test` credentials) and creates the `delivery-manager-dev` table + `delivery-manager-assets-dev` bucket automatically, injecting a dev admin claim so admin pages work without Cognito. Presigned S3 upload/download flows work for real against Floci S3. Production is unaffected: without these env vars the SDKs target real AWS (see `lambda/shared/env.ts`).
+Notes: local AWS is **Floci** (https://floci.io) at `http://localhost:4566` — the shim defaults `AWS_ENDPOINT_URL`/`DYNAMODB_ENDPOINT`/`S3_ENDPOINT` there (dummy `test` credentials) and creates the `delivery-manager-dev` table + `delivery-manager-assets-dev` bucket automatically, injecting a dev admin claim so admin pages work without Cognito. Presigned S3 upload/download flows work for real against Floci S3. Google sign-in also works locally against Floci Cognito: run `GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… npm run floci:setup`, register `http://localhost:4566/cognito-idp/oauth2/idpresponse` in your Google OAuth client, and use the login page (it picks up `VITE_COGNITO_*` from `frontend/.env.local`); without Google credentials a local test user `admin@example.com`/`Test1234!` is provisioned instead. Production is unaffected: without these env vars the SDKs target real AWS (see `lambda/shared/env.ts`).
 
 ## CI/CD
 
