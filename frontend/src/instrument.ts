@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/react';
 
-const env = (import.meta as unknown as { env: Record<string, any> }).env;
+const env = import.meta.env;
 
 Sentry.init({
   dsn: env.VITE_SENTRY_DSN,

@@ -29,7 +29,7 @@ export async function listGalleriesByStatus(status: string): Promise<GalleryItem
   const rows = await listGalleries();
   return rows.filter((r) => r.status === status);
 }
-export interface CreateGalleryInput extends Omit<GalleryItem, 'PK'|'SK'|'GSI1PK'|'GSI1SK'|'GSI2PK'|'GSI2SK'|'entity'> {}
+export type CreateGalleryInput = Omit<GalleryItem, 'PK'|'SK'|'GSI1PK'|'GSI1SK'|'GSI2PK'|'GSI2SK'|'entity'>;
 export function galleryKeys(id: string, slug: string, status: string, createdAt: string) {
   return { PK: galleryPK(id), SK: 'META', GSI1PK: `SLUG#${slug}`, GSI1SK: `GALLERY#${id}`, GSI2PK: 'GALLERIES', GSI2SK: `CREATED#${createdAt}#${id}` };
 }

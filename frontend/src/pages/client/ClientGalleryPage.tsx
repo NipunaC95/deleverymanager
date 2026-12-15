@@ -172,7 +172,7 @@ export function ClientGalleryPage() {
     }
   };
 
-  const photos = data?.photos ?? [];
+  const photos = useMemo(() => data?.photos ?? [], [data]);
   const gallery = data?.gallery;
 
   const selectedCount = useMemo(

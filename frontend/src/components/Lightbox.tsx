@@ -132,7 +132,7 @@ export function Lightbox({
     setDraftAnchor(null);
     setDraftComment('');
     setActiveAnnotationId(null);
-  }, [photo?.id]);
+  }, [photo?.id, photo?.selectionNote, photo?.versions]);
 
   const activeVersion = useMemo(() => {
     if (!photo || photo.versions.length === 0) return undefined;

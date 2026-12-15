@@ -39,10 +39,23 @@ export default tseslint.config(
       'react-refresh': reactRefresh,
     },
     rules: {
-      ...reactHooks.configs['recommended-latest'].rules,
+      // Classic recommended set (exhaustive-deps etc.). The 'recommended-latest'
+      // set adds React Compiler rules (e.g. set-state-in-effect) targeting
+      // compiler-based codebases, which this app is not.
+      ...reactHooks.configs.recommended.rules,
+      // Data fetching on mount via effects is this app's pattern (no React
+      // Compiler / data-router); keep exhaustive-deps but allow the pattern.
+      'react-hooks/set-state-in-effect': 'off',
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       '@typescript-eslint/no-unused-vars': tsUnusedVars,
     },
+  },
+
+  // shadcn/ui primitives intentionally export variants/helpers alongside
+  // components; ThemeProvider intentionally co-exports the useTheme hook.
+  {
+    files: ['frontend/src/components/ui/**/*.{ts,tsx}', 'frontend/src/components/ThemeProvider.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
   },
 
   // Node targets: Lambdas, CDK infra, scripts, Vite config
