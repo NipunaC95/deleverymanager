@@ -19,7 +19,24 @@ env:
   AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
 
 jobs:
+  # Security gate: deployment is blocked when any installed package has a
+  # high or critical vulnerability. Runs first; the deploy job needs it.
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - name: Audit dependencies for vulnerabilities (fail on high/critical)
+        run: npm audit --audit-level=high
+      - name: Outdated packages (informational only, never blocks deploy)
+        run: npm outdated || true
+
   deploy:
+    needs: security-audit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

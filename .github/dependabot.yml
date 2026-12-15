@@ -1,0 +1,17 @@
+# Weekly dependency update PRs for npm packages and GitHub Actions.
+# When a vulnerability is disclosed, the audit gate in deploy.yml /
+# security.yml blocks deployment until the fix PR lands.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5

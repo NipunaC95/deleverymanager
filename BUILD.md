@@ -177,7 +177,12 @@ email must be in `ADMIN_ALLOWED_EMAILS`. Verify with `curl https://<cdn-domain>/
 
 ### CI/CD
 `.github/workflows/deploy.yml` — push to `main` deploys via OIDC
-(`secrets.AWS_DEPLOY_ROLE_ARN`); run `npm run typecheck` then `npm run deploy -- --stage <stage>`.
+(`secrets.AWS_DEPLOY_ROLE_ARN`). A blocking **`security-audit` job runs first** (`npm ci` +
+`npm audit --audit-level=high`): if any package in the lockfile has a high/critical vulnerability,
+the pipeline fails and **deployment does not run** (outdated packages are reported informationally
+only). The same audit runs standalone in `.github/workflows/security.yml` on PRs and weekly;
+Dependabot (`.github/dependabot.yml`) opens weekly fix PRs. Then `npm run lint`, `typecheck`,
+and `npm run deploy -- --stage <stage>`.
 Repo secrets: `JWT_SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `NOTIFICATION_WEBHOOK_URL`, `RESEND_API_KEY`;
 vars: `ADMIN_ALLOWED_EMAILS`, `AWS_REGION`.
 
