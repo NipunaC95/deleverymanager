@@ -1,0 +1,17 @@
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local
+    command: -jar DynamoDBLocal.jar -inMemory -sharedDb
+    ports:
+      - "8000:8000"
+  # Optional: local S3 (presigned URLs against it need S3_ENDPOINT + path-style;
+  # handlers read AWS_REGION/bucket from env). Start the API shim with:
+  #   DYNAMODB_ENDPOINT=http://localhost:8000 npm run dev:api
+  localstack:
+    image: localstack/localstack:3
+    environment:
+      SERVICES: s3,dynamodb
+      DEFAULT_REGION: us-east-1
+    ports:
+      - "4566:4566"
+    profiles: ["localstack"]

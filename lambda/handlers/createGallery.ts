@@ -36,8 +36,12 @@ export const handler = createHandler(async (req) => {
       storageBytes: 0, branding, watermarkConfig, deliveredAt: null, archivedAt: null, createdAt,
       photoCount: 0, selectedCount: 0, flaggedCount: 0,
     });
-  } catch {
-    return fail(409, 'A gallery with this slug already exists.');
+  } catch (err) {
+    req.logger.error('gallery.create_failed', err, { slug });
+    if (err instanceof Error && /TransactionCanceled|ConditionalCheckFailed/i.test(err.message)) {
+      return fail(409, 'A gallery with this slug already exists.');
+    }
+    throw err;
   }
   req.logger.info('gallery.created', { galleryId: id, slug });
   const fresh = (await getGallery(id)) ?? created;

@@ -38,12 +38,15 @@ export async function createGallery(input: CreateGalleryInput): Promise<GalleryI
     ...input, ...galleryKeys(input.id, input.slug, input.status, input.createdAt),
     entity: 'GALLERY', storageBytes: input.storageBytes ?? 0,
   };
-  // Conditional slug reservation + gallery put (TransactWrite via client)
-  const { transactWrite } = await import('./client');
-  await transactWrite([
-    { Put: { TableName: process.env.DYNAMODB_TABLE ?? 'delivery-manager-dev', Item: { PK: `SLUG#${input.slug}`, SK: 'META', entity: 'SLUG', galleryId: input.id }, ConditionExpression: 'attribute_not_exists(PK)' } },
-    { Put: { TableName: process.env.DYNAMODB_TABLE ?? 'delivery-manager-dev', Item: item, ConditionExpression: 'attribute_not_exists(PK) AND attribute_not_exists(SK)' } },
-  ]);
+  // Slug uniqueness: conditional reservation put first, then the gallery put;
+  // compensate (delete the reservation) if the gallery put fails.
+  await putItem({ PK: `SLUG#${input.slug}`, SK: 'META', entity: 'SLUG', galleryId: input.id }, 'attribute_not_exists(PK) AND attribute_not_exists(SK)');
+  try {
+    await putItem(item, 'attribute_not_exists(PK) AND attribute_not_exists(SK)');
+  } catch (err) {
+    await deleteItem(`SLUG#${input.slug}`, 'META').catch(() => undefined);
+    throw err;
+  }
   return item;
 }
 export async function updateGallery(id: string, updates: Partial<Record<string, unknown>>): Promise<GalleryItem | null> {

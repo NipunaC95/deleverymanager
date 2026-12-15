@@ -161,7 +161,7 @@ export class DeliveryManagerStack extends cdk.Stack {
 
     const jwtAuthorizer = new HttpJwtAuthorizer(`CognitoAuthorizer-${stage}`, `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, {
       jwtAudience: [userPoolClient.userPoolClientId],
-      identitySource: '$request.header.Authorization',
+      identitySource: ['$request.header.Authorization'],
     });
 
     for (const { route, fn } of functions) {
