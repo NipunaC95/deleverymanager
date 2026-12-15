@@ -1,55 +1,62 @@
-name: Build & Deploy to Cloudflare Pages
+name: Deploy to AWS
 
 on:
   push:
-    branches:
-      - main
-      - cloudfare
-  pull_request:
-    branches:
-      - main
-      - cloudfare
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      stage:
+        description: CDK stage
+        required: true
+        default: dev
 
-concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  STAGE: ${{ github.event.inputs.stage || 'prod' }}
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
 
 jobs:
-  build-and-deploy:
+  # Security gate: deployment is blocked when any installed package has a
+  # high or critical vulnerability. Runs first; the deploy job needs it.
+  security-audit:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      deployments: write
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: npm ci --legacy-peer-deps
+      - name: Audit dependencies for vulnerabilities (fail on high/critical)
+        run: npm audit --audit-level=high
+      - name: Outdated packages (informational only, never blocks deploy)
+        run: npm outdated || true
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Typecheck & build
-        run: npm run build
-
-      - name: Apply remote D1 migrations
-        if: github.event_name != 'pull_request'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npm run db:migrate:remote
-
-      - name: Deploy to Cloudflare Pages
-        if: github.event_name != 'pull_request'
-        uses: cloudflare/wrangler-action@v3
+  deploy:
+    needs: security-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: 3.114.17
-          command: pages deploy dist --project-name=atelier-proof --branch=main
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Deploy (CDK + frontend to S3/CloudFront)
+        run: npm run deploy -- --stage "$STAGE"
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          ADMIN_ALLOWED_EMAILS: ${{ vars.ADMIN_ALLOWED_EMAILS }}
+          NOTIFICATION_WEBHOOK_URL: ${{ secrets.NOTIFICATION_WEBHOOK_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}

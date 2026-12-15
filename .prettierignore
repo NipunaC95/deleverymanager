@@ -1,0 +1,7 @@
+node_modules
+dist
+frontend/dist
+cdk.out
+coverage
+package-lock.json
+lambda-layer

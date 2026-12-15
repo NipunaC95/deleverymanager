@@ -1,36 +1,54 @@
 # Dependencies
-node_modules
+node_modules/
 
 # Build outputs
-dist
-dist-ssr
-.vite
+dist/
+dist-ssr/
+*.local
+
+# TypeScript / Vite cache
 *.tsbuildinfo
+.eslintcache
+.vite/
 
-# Cloudflare & Wrangler local state
-.wrangler
+# AWS CDK (infra/)
+cdk.out/
+.cdk.staging/
+infra/*.js
+infra/*.js.map
+infra/*.d.ts
+infra/bin/*.js
+infra/bin/*.js.map
+infra/bin/*.d.ts
+infra/lib/*.js
+infra/lib/*.js.map
+infra/lib/*.d.ts
+infra-outputs.json
 
-# Environment & secret files
-.dev.vars
-.dev.vars.*
-!.dev.vars.example
+# Test coverage
+coverage/
+.nyc_output/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment & secrets
 .env
 .env.*
 !.env.example
+!.env.aws.example
 .secrets.tmp.json
 admin-password.txt
 admin-email.txt
+.sentryclirc
 
-# Local overrides & logs
-*.local
-*.log
-npm-debug.log*
-wrangler-debug.log*
-
-# OS & Editors
+# OS & editors
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
-.idea
-
-sddfasdf
+.idea/
+*.swp
+*.swo
+*~
+.history/

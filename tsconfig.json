@@ -19,9 +19,11 @@
     "exactOptionalPropertyTypes": false,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"],
-      "@shared/*": ["shared/*"]
+      "@/*": ["frontend/src/*"],
+      "@shared/*": ["shared/*"],
+      "delivery-manager-shared/*": ["lambda/shared/*"],
+      "delivery-manager-shared": ["lambda/shared"]
     }
   },
-  "include": ["src", "shared", "vite.config.ts"]
+  "include": ["frontend/src", "shared", "frontend/vite.config.ts"]
 }

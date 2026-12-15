@@ -1,0 +1,29 @@
+name: Security Audit
+
+# Standalone vulnerability scan for pull requests and on a weekly schedule,
+# complementing the blocking gate inside deploy.yml (which gates pushes to
+# main). Fails when high/critical vulnerabilities exist in the lockfile.
+
+on:
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC — catch newly disclosed issues
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - name: Audit dependencies for vulnerabilities (fail on high/critical)
+        run: npm audit --audit-level=high
+      - name: Outdated packages (informational only)
+        run: npm outdated || true
